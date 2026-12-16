@@ -12,7 +12,7 @@
 // "who": from the internet, the email from the Cloudflare Access login, verified on connect by the uibuilder
 // connection guard (configs/pi/uibuilder/sioMiddleware.js) and shared through global 'iaqGuests', plus the name
 // the guest typed. On the home network: the typed name, else the IP (msg._uib).
-const FILE = '/home/joel/.node-red/iaq/guest.json', CAP = 5, REVERT_MS = 5 * 60000;
+const FILE = '/home/pi/.node-red/iaq/guest.json', CAP = 5, REVERT_MS = 5 * 60000;
 const now = Date.now();
 let G = context.get('G');
 if (!G) { try { G = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { G = {}; } G.reverts = G.reverts || {}; G.started = G.started || {}; context.set('G', G); }

@@ -12,13 +12,13 @@
 // minutes = ceil(60*Qfan/ervCfm), limited to 1..60. Applied on load only if a min vent setting was saved
 // (otherwise the existing 'set MinVentMin to 15' start-up inject stays in charge).
 // Libs: fs, path (function node "Setup" tab).
-const FILE = '/home/joel/.node-red/iaq/settings.json';
+const FILE = '/home/pi/.node-red/iaq/settings.json';
 // --- activity log (2026-12-16): who asked for what, read by the Activity tab (history API ?activity=1) ---
 // One JSON line per action in ~/.node-red/iaq/activity/activity-YYYY-MM.jsonl:
 //   {t, who, ip, via, type, target?, minutes?, action?, soil?, changes?:[[field, before, after], ...]}
 // who = the device name set in Settings > Display on that device (sent as payload.who), else "Device <ip>".
 // ip comes from uibuilder (msg._uib, "Include msg._uib" on). The local page has no login, so this names a device, not a person.
-const ACT_DIR = '/home/joel/.node-red/iaq/activity/';
+const ACT_DIR = '/home/pi/.node-red/iaq/activity/';
 function act(e) {
     try {
         const d = new Date(e.t);

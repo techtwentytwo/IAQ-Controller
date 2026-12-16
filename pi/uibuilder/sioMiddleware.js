@@ -16,9 +16,9 @@
 'use strict'
 const crypto = require('crypto'), https = require('https'), fs = require('fs')
 const TEAM = 'https://YOUR-TEAM.cloudflareaccess.com'
-const AUD_FILE = '/home/joel/.node-red/iaq/cf-access-aud'
+const AUD_FILE = '/home/pi/.node-red/iaq/cf-access-aud'
 const GUEST_NS = '/iaqg'
-const ids = require('/home/joel/.node-red/iaq-guest-ids.js')
+const ids = require('/home/pi/.node-red/iaq-guest-ids.js')
 let keys = null, keysAt = 0
 
 function getKeys() {

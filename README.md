@@ -128,7 +128,7 @@ Without it, the humidistat and manual calls still work; the RH and dew point set
 Until the site settings file exists, edit these:
 - Zone names: `ZONES` near the top of `ui/index.html` and the zone list in `ui/detail.html`; the names in the flows.
 - Number of zones: the same lists (the controller supports up to 8).
-- File paths: the function nodes save under `/home/joel/.node-red/iaq/`; change it to your user's home.
+- File paths: the function nodes save under `/home/pi/.node-red/iaq/`. If your Pi user isn't `pi`, search the flows for `/home/pi/` and change it to your user's home.
 - Airflow estimates for the diagram: `CFM` in `ui/index.html` (ERV and dehumidifier CFM, zone weights).
 - Filters: the media and sizes in `node-red/filters.js`.
 - Two-speed ERV: set `TWO_SPEED=true` in `ui/index.html` and `node-red/filters.js` once it is wired for it.

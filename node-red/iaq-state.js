@@ -6,7 +6,7 @@
 // Times: est:true = state was already set at start, so the real start is earlier.
 // Pending times are estimates (300 s zone run-on, 30 s lockout, 3 s damper delay).
 // Libs: fs.  Updated 2026-12-16 (6 zones, relay 15 blower, manual demands, setpoints, history).
-const LOGDIR = '/home/joel/.node-red/iaq/events/';
+const LOGDIR = '/home/pi/.node-red/iaq/events/';
 const now = Date.now();
 const inp = msg.inp, rel = msg.payload;
 const bit = (v, i) => ((v >> i) & 1) === 1;

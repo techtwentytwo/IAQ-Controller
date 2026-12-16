@@ -8,10 +8,10 @@
 //     1.3 / 1.0 / 0.75, becomes the target volume (blended 50/50 with the previous target). Life remaining
 //     = (target - volume so far) / average daily volume. The first cycle after logging started is not
 //     learned from (the filter's real start date is unknown).
-//   - "checked, not soiled yet" sets life remaining to exactly 30 days from now (Joel, 2026-12-16), stored as
+//   - "checked, not soiled yet" sets life remaining to exactly 30 days from now (2026-12-16), stored as
 //     f.checkDue so it does not change the learned target. Cleared by the next replacement.
 // State persisted to FILE (every 5 min + on each command). Libs: fs.
-const FILE = '/home/joel/.node-red/iaq/filters.json';
+const FILE = '/home/pi/.node-red/iaq/filters.json';
 const DAY = 86400000, DEFAULT_DAYS = 60, CHECK_DAYS = 30, TWO_SPEED = false;
 const SPECS = {
     oa: { name: 'Outdoor air', cabinet: 'Aprilaire 1410', media: 'Aprilaire 416', merv: 16, size: '16x25x4', where: 'Outdoor air duct, before the ERV' },
@@ -31,7 +31,7 @@ if (!F) {
 //   {t, who, ip, via, type, target?, minutes?, action?, soil?, changes?:[[field, before, after], ...]}
 // who = the device name set in Settings > Display on that device (sent as payload.who), else "Device <ip>".
 // ip comes from uibuilder (msg._uib, "Include msg._uib" on). The local page has no login, so this names a device, not a person.
-const ACT_DIR = '/home/joel/.node-red/iaq/activity/';
+const ACT_DIR = '/home/pi/.node-red/iaq/activity/';
 function act(e) {
     try {
         const d = new Date(e.t);

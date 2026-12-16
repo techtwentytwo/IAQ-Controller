@@ -3,7 +3,7 @@
 // Returns {from, to, series:{k:{initial, events:[[t,v],...]}}}; initial = last value before 'from'
 // (searched up to 13 months back), null if never seen. Reads the logger's monthly JSONL files.
 // Libs: fs.
-const DIR = '/home/joel/.node-red/iaq/events/';
+const DIR = '/home/pi/.node-red/iaq/events/';
 const q = (msg.req && msg.req.query) || {};
 // ?activity=1&from=<ms>&to=<ms>: the Activity tab. Page actions (activity-YYYY-MM.jsonl, written by the settings
 // and filters nodes) merged with wired calls starting/ending (in.* keys from the equipment log), newest first,
@@ -11,7 +11,7 @@ const q = (msg.req && msg.req.query) || {};
 if (q.activity) {
     const to = Number(q.to) || Date.now(), from = Number(q.from) || to - 7 * 86400000;
     if (!(from < to) || to - from > 400 * 86400000) { msg.statusCode = 400; msg.payload = { error: 'bad query' }; return msg; }
-    const ADIR = '/home/joel/.node-red/iaq/activity/', WIRED = /^in\.(z[1-6]|all|dcv|dehum)$/;
+    const ADIR = '/home/pi/.node-red/iaq/activity/', WIRED = /^in\.(z[1-6]|all|dcv|dehum)$/;
     const mk = d => d.getFullYear() * 12 + d.getMonth(), ym = m => Math.floor(m / 12) + '-' + String(m % 12 + 1).padStart(2, '0');
     const lines = f => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean); } catch (e) { return []; } };
     const out = [];

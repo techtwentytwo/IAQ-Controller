@@ -6,7 +6,7 @@
   Control: clicks send {topic:'iaq/cmd'} to the "IAQ settings & commands" node. Manual calls are
            timed and only ADD demand; wired inputs always win. ?demo (or no uibuilder) = simulator.
   Airflow: estimates. ERV 180 CFM; zones split by weight (closed 1, open 1.92, open shower 2.5),
-           from Joel's measurements: closed ZRT regulates to 30 CFM, one open zone ~50 (shower ~60).
+           from Measured on the original install: closed ZRT regulates to 30 CFM, one open zone ~50 (shower ~60).
 -->
 <html lang="en">
 <head>
@@ -179,7 +179,7 @@ body.phone header h1, body.narrow header h1{font-size:16px!important}
 <script>
 'use strict';
 // ---------- config ----------
-const ZONES=['Master toilet','Mud room','Guest bath (down)','Guest rm bath (up)','Kids bath (up)','Master shower'];
+const ZONES=['Bath 1','Laundry','Bath 2','Bath 3','Bath 4','Shower'];
 const NZ=ZONES.length;
 const CFM={high:180,dehum:400,wClosed:1,wOpen:1.92,wOpenShower:2.5};
 const TWO_SPEED=false; // true once relay 11 alone gives ERV low speed (CONT mode + power switching); see README
@@ -331,7 +331,7 @@ function drawZones(hy){
   }
   cable('call',[[X.ctl+16,ALLY],[X.bus,ALLY],[X.bus,rowY(0)]]);
   BUS=el('path',{fill:'none',stroke:'var(--cableOn)','stroke-width':2,visibility:'hidden'},L.cable);
-  lamp('ctlAll',X.ctl,ALLY,'ALL',()=>dur('exh'),'Start a timed exhaust call on all zones'); label(X.name,ALLY-2,'All zones','name'); label(X.name,ALLY+14,'Master bath timer','st');
+  lamp('ctlAll',X.ctl,ALLY,'ALL',()=>dur('exh'),'Start a timed exhaust call on all zones'); label(X.name,ALLY-2,'All zones','name'); label(X.name,ALLY+14,'All-zones timer','st');
   stext('ctlAll',X.name,ALLY+30,'start');
 }
 function hoods(oaX,eaX,ly){
@@ -789,7 +789,7 @@ function openMin(){
   if(!state){toast('No data yet');return}
   const m=(state.settings&&state.settings.minvent)||{};
   const set=(id,v)=>$(id).value=v==null?'':v;
-  // filtration credit; first-time defaults = Joel's AHUs (7.25 t installed, living room 1 t down -> 6.25 t, 350 CFM/ton, all MERV 13)
+  // filtration credit; first-time defaults = example air handlers (edit to match yours)
   const f=m.fc||{};
   $('fcOn').checked=!!f.on;$('fcTons').checked=f.mode!=='cfm';$('fcCfmR').checked=f.mode==='cfm';
   set('fcT',f.tons!=null?f.tons:6.25);set('fcCpt',f.cfmPerTon!=null?f.cfmPerTon:350);set('fcCfm',f.cfm);set('fcRun',f.runtimePct);
@@ -849,7 +849,7 @@ function initSim(){
   const D=3*86400e3+2*3600e3+49*60e3+23e3;
   const s={minVentMin:15,inputs:{},relays:{},logic:{},manual:{},mode:{name:'Off',since:Date.now()-D},lockoutUntil:0,
     settings:{rh:{on:true,sp:55,db:2},dp:{on:false,sp:55,db:1},mix:{on:false,start:4,stop:2,minRun:10,afterComp:15}},
-    sensors:{t:70.8,rh:52.8,dp:52.7,spread:8.1,rooms:['Kitchen and Dining','Rec Room','DS Guest Room','Master Bedroom'],ts:Date.now()},calls:{}};
+    sensors:{t:70.8,rh:52.8,dp:52.7,spread:8.1,rooms:['Living','Bedroom 1','Bedroom 2','Bedroom 3'],ts:Date.now()},calls:{}};
   s.filters={oa:{media:'Aprilaire 416',remaining:52},ea:{media:'Aprilaire 413',remaining:12},dh:{media:'Aprilaire 216',remaining:-3}};
   for(let i=1;i<=NZ;i++){s.inputs['z'+i]=mk(false,i*3*3600e3+i*61e3);s.relays['zrt'+i]=mk(false,i*3*3600e3+i*61e3)}
   for(const k of['all','dcv','dehum','minvent'])s.inputs[k]=mk(false,2*86400e3+5*3600e3+169e3);
@@ -998,7 +998,7 @@ window.__ready=true;
       return `<div class="card"><h2>Filters</h2><div class="sub">Life, change interval and the replacement log are on each filter's page.</div>`+
         Object.keys(N).map(k=>{const f=F[k];const d=f?Math.round(f.remaining):null;
           return `<div class="frow"><div><b>${N[k]}</b> · ${f?f.media:''}<div class="hint" style="color:${d!==null&&d<=0?'var(--warn)':''}">${d===null?'':d>=0?`Life remaining ${d} days`:`Overdue ${-d} days`}</div></div><a class="btnlink" href="filters.html?id=${k}${location.search}">Open ›</a></div>`}).join('')+'</div>'}},
-    {k:'display',n:'Display',html:()=>`<div class="card"><h2>Display</h2><div class="frow"><div><b>Appearance</b><div class="hint">Applies to every page on this device.</div></div><span id="setTheme"></span></div><div class="frow devname-row"><div><b>This device's name</b><div class="hint">Shown in the Activity log for changes made from this device.</div></div><input id="devName" maxlength="40" placeholder="e.g. Joel's phone" value="${(localStorage.getItem('iaq-device')||'').replace(/"/g,'&quot;')}" style="width:170px"></div><div class="frow"><div><b>Diagram layout</b><div class="hint">Auto uses the phone layout on narrow screens. Applies to this device.</div></div><span class="themeTog" id="setLayout">${['auto','phone','desktop'].map(k=>`<button data-l="${k}" aria-pressed="${(localStorage.getItem('iaq-layout')||'auto')===k}" style="width:auto;padding:0 10px">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</span></div></div>`}];
+    {k:'display',n:'Display',html:()=>`<div class="card"><h2>Display</h2><div class="frow"><div><b>Appearance</b><div class="hint">Applies to every page on this device.</div></div><span id="setTheme"></span></div><div class="frow devname-row"><div><b>This device's name</b><div class="hint">Shown in the Activity log for changes made from this device.</div></div><input id="devName" maxlength="40" placeholder="e.g. My phone" value="${(localStorage.getItem('iaq-device')||'').replace(/"/g,'&quot;')}" style="width:170px"></div><div class="frow"><div><b>Diagram layout</b><div class="hint">Auto uses the phone layout on narrow screens. Applies to this device.</div></div><span class="themeTog" id="setLayout">${['auto','phone','desktop'].map(k=>`<button data-l="${k}" aria-pressed="${(localStorage.getItem('iaq-layout')||'auto')===k}" style="width:auto;padding:0 10px">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</span></div></div>`}];
   tabs.innerHTML=T.map((t,i)=>`<button role="tab" data-i="${i}">${t.n}</button>`).join('');
   let cur=0;
   // inside the settings view, the two settings dialogs open inline instead of as pop-ups

@@ -2,10 +2,10 @@
 // Home Assistant pushes the ecobee/Daikin Envi house averages every minute:
 //   {t: avg °F, rh: avg %, spread: dew point spread °F (max room DP - min room DP), rooms: [...]}
 // Auth: header "Authorization: Bearer <token>"; token file below (real value also in Home Assistant secrets.yaml
-// as iaq_pi_sensor_auth). Dew point is computed here from avg T + avg RH (Joel's method, Magnus formula).
+// as iaq_pi_sensor_auth). Dew point is computed here from avg T + avg RH (Magnus formula).
 // Libs: fs.
 let tok = context.get('tok');
-if (!tok) { try { tok = fs.readFileSync('/home/joel/.node-red/iaq/sensor-token', 'utf8').trim(); context.set('tok', tok); } catch (e) { tok = ''; } }
+if (!tok) { try { tok = fs.readFileSync('/home/pi/.node-red/iaq/sensor-token', 'utf8').trim(); context.set('tok', tok); } catch (e) { tok = ''; } }
 const hdr = (msg.req && msg.req.headers && msg.req.headers.authorization) || '';
 if (!tok || hdr !== 'Bearer ' + tok) { msg.statusCode = 401; msg.payload = { ok: false, error: 'auth' }; return msg; }
 const b = msg.payload || {};
