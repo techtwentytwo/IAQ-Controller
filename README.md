@@ -1,0 +1,164 @@
+# IAQ Controller: build and setup guide
+
+A Raspberry Pi controller for a whole-house ventilation and dehumidification system: an ERV that exhausts
+bathrooms and other wet rooms through zoned terminals, and a whole-house dehumidifier that shares the ERV's
+supply duct. It runs on Node-RED, works without the internet, and serves its own control page to any phone or
+computer on the home network.
+
+This guide is for someone who doesn't have one yet. It explains what the system does, what to buy, how to wire
+it and how to get the software running. It describes one working installation (6 exhaust zones, a Daikin
+VE70220 ERV, an Ultra-Aire SD12 dehumidifier); adapt it to your equipment.
+
+> **Status:** the software works and runs a house every day, but it was written for one house. Some values
+> (zone names, the I/O map, file paths) are still set in the code rather than in a settings file. Moving them
+> into one site settings file is planned. Until then, expect to edit a few lines (listed under "Make it yours").
+
+> **Safety:** the controller switches 24 VAC damper power and dry contacts on HVAC equipment. Line-voltage work
+> (equipment power, any interposing relay on 120 V) must follow your local code. Follow each manufacturer's
+> installation instructions; nothing here overrides them.
+
+## What it does
+
+- **Exhaust zones.** Each bathroom, laundry or other wet room has an exhaust terminal with a motorized damper
+  (American Aldes ZRT-2 recommended; its built-in CAR3 regulator lets a small, steady amount of air through
+  when the damper is closed). A call from that room (humidistat, occupancy sensor, timer or the page) opens its
+  damper and runs the ERV. The damper stays open and the ERV keeps running for 5 minutes after the call ends.
+- **Ventilation.** The ERV also runs on a ventilation call (a demand-controlled ventilation input or the page),
+  and on an automatic timer that makes sure the house gets a minimum number of minutes per hour. Exhaust runtime
+  counts toward that minimum, because a balanced ERV brings in as much outdoor air as it exhausts. The minimum
+  can be set directly or calculated from ASHRAE 62.2-2025 (floor area and bedrooms, optional blower-door
+  infiltration credit and filtration credit).
+- **Dehumidification.** The dehumidifier runs on a humidistat call, on house RH or dew point above a setpoint
+  (from room sensors, optional), or from the page. Its blower can run alone to mix air between rooms when the
+  dew point spread between rooms is high.
+- **Shared supply duct.** Three motorized dampers route the air:
+
+  | Mode | ERV supply damper | ERV → dehumidifier mix damper | Dehumidifier supply damper |
+  |---|---|---|---|
+  | ERV only | open | closed | closed |
+  | ERV and dehumidifier | closed | open | open |
+  | Dehumidifier only | closed | closed | open |
+  | Off | closed | closed | closed |
+
+  With both running, the ERV's outdoor air goes into the dehumidifier's return and is dried before it reaches
+  the house. On a mode change the dampers move 3 seconds later. Equipment already running keeps running;
+  equipment that is starting waits until its dampers are open (ERV 15 s, dehumidifier 30 s). The compressor has
+  a 5-minute minimum off time and minimum run time.
+- **Wired calls always win.** Anything from the page only adds a call; it never cancels a wall control or
+  humidistat. Manual demands end on their own after the time you pick.
+- **Filters.** Each filter's life is tracked by the air volume through it, starting at 60 days and learning from
+  how dirty each old filter was when you log a replacement.
+- **Page.** A live diagram of the ducts, dampers and equipment with animated airflow, runtime history and charts,
+  filter pages, an activity log (who changed what) and light/dark mode. It works on a wall-mounted tablet, a
+  computer and a phone (a one-column layout you scroll).
+
+## Parts
+
+| Part | Used for | Example |
+|---|---|---|
+| Raspberry Pi 4 (2 GB or more), power supply, 32 GB+ microSD | Runs everything | Raspberry Pi 4 Model B |
+| 16-input card | Calls from humidistats, occupancy sensors, timers | Sequent Microsystems 16 Universal Inputs HAT |
+| 16-relay card | Dampers and equipment calls | Sequent Microsystems Sixteen Relays HAT |
+| ERV, balanced | Exhaust and outdoor air | Daikin VE70220 (similar: Fantech ATMO150E) |
+| Whole-house dehumidifier with a fan-only input | Drying and mixing | Ultra-Aire SD12 (current: Ultra-Aire 205) |
+| Exhaust terminals with motorized damper | One per exhaust zone | American Aldes ZRT-2 |
+| Supply dampers, power open | ERV supply, mix, dehumidifier supply | Honeywell ARD8TZ / ARD10TZ, Aprilaire 6508 |
+| Per-room calls | Humidistats, occupancy sensors or time switches | Honeywell H6062A HumidiPRO, Wattstopper TS-400-24 |
+| Filters | Outdoor air, exhaust air, dehumidifier return | MERV 13–16 cabinet filters |
+| 24 VAC transformer | Damper power | Sized for all dampers open at once |
+
+Optional: room temperature/humidity sensors (for the RH and dew point setpoints and mixing), for example
+thermostats with remote room sensors, pushed in by Home Assistant.
+
+## Default input and relay map
+
+| Input | Meaning | Relay | Meaning |
+|---|---|---|---|
+| 1–6 | Exhaust call, zones 1–6 | 1–6 | Zone 1–6 exhaust damper |
+| 7–8 | Spare zones | 7–8 | Spare zones |
+| 9 | Exhaust all zones (for example a bathroom timer) | 9 | Dehumidifier compressor call |
+| 10 | Ventilation call (DCV) | 10 | ERV high speed |
+| 11 | Dehumidifier humidistat | 11 | ERV run |
+| | | 12 | Dehumidifier supply damper |
+| | | 13 | ERV supply damper |
+| | | 14 | ERV → dehumidifier mix damper |
+| | | 15 | Dehumidifier blower only |
+
+**Wiring notes**
+- This installation feeds each input from a 12 VDC loop: through the contact of an occupancy sensor, or through a
+  small interposing relay for humidistats and 24 VAC timers, so only a clean 12 VDC signal reaches the card. Check
+  the input card's manual for the input types it accepts.
+- Dampers are power-open, spring-close: the relay switches 24 VAC hot to the damper, so a dead controller closes
+  everything.
+- Equipment calls (ERV run, dehumidifier) are dry contacts on the equipment's own control terminals. Check each
+  unit's manual for which terminals start it and at what speed. On the VE70220 a contact across G–R on the REMOTE
+  or TIMER block is a ventilation call; low speed on call needs the unit in continuous mode and its power switched.
+- Keep the Pi and the relay card's 24 VAC wiring physically separate from line voltage.
+
+## Software setup
+
+1. **Raspberry Pi OS.** Flash Raspberry Pi OS (64-bit Lite is enough) with Raspberry Pi Imager. Set a user,
+   turn on SSH with a key, and give the Pi a fixed address on your network. Turn on I2C
+   (`sudo raspi-config` → Interface Options → I2C); the Sequent cards use it.
+2. **Stack the cards** on the Pi and set their stack-level jumpers to match the flows: input card level 1, relay
+   card level 0. Check each with the vendor's command-line tool.
+3. **Node-RED.** Install it with the official script (`bash <(curl -sL https://github.com/node-red/linux-installers/releases/latest/download/update-nodejs-and-nodered-deb)`),
+   enable it as a service (`sudo systemctl enable --now nodered`) and set an editor login in `~/.node-red/settings.js`.
+4. **Add-on nodes.** In `~/.node-red`, install the packages listed in `node-red/packages.txt` (the Sequent
+   card nodes and uibuilder are the important ones).
+5. **Relay driver fix.** Version 1.0.0 of the relay-card node can lose a relay change when two relays switch at
+   the same moment. Copy `pi/patches/16relind.js` over the installed driver file and restart Node-RED.
+6. **Flows.** Import `node-red/flows.json` (Node-RED menu → Import), check the card nodes point at your stack levels,
+   and deploy.
+7. **Pages.** Copy the files in `ui/` to
+   the uibuilder folder for the `iaq` instance (`~/.node-red/uibuilder/iaq/src/`, or under the project folder if
+   you use Node-RED projects). Open `http://<pi-address>:1880/iaq/`. Add `?demo` to try it with simulated data.
+8. **Data folder.** The controller keeps its settings, filter records and history in `~/.node-red/iaq/`. Back it
+   up; it is the only part you can't rebuild from this repository.
+
+## Optional: room sensor data
+
+Room averages come in by HTTP: `POST /iaqapi/sensors` with header `Authorization: Bearer <token>` and a JSON
+body `{"t": avg °F, "rh": avg %, "spread": dew point spread °F, "rooms": ["names"]}`, once a minute. Put the token
+in `~/.node-red/iaq/sensor-token` on the Pi. Home Assistant can send this with a `rest_command` and an automation.
+Without it, the humidistat and manual calls still work; the RH and dew point setpoints and mixing don't.
+
+## Make it yours
+
+Until the site settings file exists, edit these:
+- Zone names: `ZONES` near the top of `ui/index.html` and the zone list in `ui/detail.html`; the names in the flows.
+- Number of zones: the same lists (the controller supports up to 8).
+- File paths: the function nodes save under `/home/joel/.node-red/iaq/`; change it to your user's home.
+- Airflow estimates for the diagram: `CFM` in `ui/index.html` (ERV and dehumidifier CFM, zone weights).
+- Filters: the media and sizes in `node-red/filters.js`.
+- Two-speed ERV: set `TWO_SPEED=true` in `ui/index.html` and `node-red/filters.js` once it is wired for it.
+
+## First use
+
+- Open the page and check every zone, damper and unit against the real equipment: call each zone from its wall
+  control and watch its damper and the ERV.
+- **Settings → Dehumidification:** turn on the RH and/or dew point calls and set the setpoints (needs room data).
+- **Settings → Ventilation:** set the minimum minutes per hour, or enter floor area and bedrooms to use ASHRAE 62.2.
+- **Settings → Display:** name each device you use so the Activity log shows who changed what.
+- **Filters:** log a replacement on each filter when you install fresh media, so its life starts counting.
+
+## Using the page
+
+| You see | It means |
+|---|---|
+| Thin blue outline (pulses when the page loads) | Click it for an action |
+| White button with **›** | Opens another page |
+| Dashed gray circle | Hover (or tap) for an explanation |
+| Blue lamp, solid blue wire | Calling |
+| Teal damper bar, teal outline on a unit | Damper open / unit running |
+| Moving dots in a duct | Air flowing (the CFM label is an estimate) |
+| Brighter amber dots and a tinted duct | That exhaust zone is calling or in its run-on |
+| Amber or red filter life | 14 days or less / overdue |
+
+Clicking a zone, its damper, ALL, Exhaust, Ventilate, the ERV fan, the compressor or the blower starts a manual
+demand for a time you pick. The Trends tab has runtime, starts and charts for each zone and unit. The Activity tab
+lists manual demands, settings changes, filter records, deploys and every wired call.
+
+## License
+
+MIT (see `LICENSE`). Fonts: IBM Plex Sans, SIL Open Font License (`ui/fonts/`).

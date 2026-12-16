@@ -1,0 +1,114 @@
+<!doctype html>
+<!--
+  IAQ Controller - filter page (2026-12-16). filters.html?id=oa | ea | dh
+  Runs on: the IAQ Pi (uibuilder /iaq/). Data: msg.payload.filters from the "IAQ filters" node.
+  Buttons send {cmd:'filter', id, action:'check'|'replace', soil:1|2|3}. ?demo = sample data.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IAQ filter</title>
+<style>
+:root{--bg:#0b0f14;--panel:#11161d;--line:#21262d;--text:#d6dde4;--muted:#b0bac5;--on:#3fb950;--call:#e3b341;--warn:#f85149;--link:#79b8ff}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,"Segoe UI",Roboto,sans-serif}
+header{display:flex;gap:14px;align-items:center;height:42px;padding:0 16px;border-bottom:1px solid var(--line)}
+header a{color:#cae3ff;text-decoration:none;font-size:13.5px;font-weight:600;padding:5px 12px;background:#13233a;border:1.3px solid #388bfd;border-radius:6px} header a:hover{background:#1d3a5f} header h1{font-size:17px;margin:0;font-weight:600}
+#conn{padding:2px 9px;border-radius:10px;font-size:12px;font-weight:600;margin-left:auto}
+#conn.live{background:#12361f;color:var(--on)} #conn.demo{background:#3a2a05;color:var(--call)} #conn.stale{background:#3d1214;color:var(--warn)}
+nav{display:flex;gap:8px;padding:12px 16px 0;max-width:1000px;margin:0 auto}
+nav a{color:#cae3ff;text-decoration:none;font-size:13px;padding:5px 10px;background:#13233a;border:1.3px solid #2f5d93;border-radius:6px} nav a:hover{border-color:#79b8ff} nav a.sel{background:#1f3a5c;border-color:#388bfd;color:#cae3ff}
+main{max-width:1000px;margin:0 auto;padding:16px}
+.cards{display:flex;gap:12px;flex-wrap:wrap}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;flex:1;min-width:260px}
+.card h3{margin:0 0 8px;font-size:13px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.big{font-size:22px;font-weight:700} .big.ok{color:var(--on)} .big.soon{color:var(--call)} .big.over{color:var(--warn)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:13.5px} dt{color:var(--muted)} dd{margin:0}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{background:#1c232c;color:var(--text);border:1px solid #30363d;border-radius:6px;padding:7px 12px;font-size:13.5px;cursor:pointer}
+button:hover{border-color:#57606a} button.pri{background:#12361f;border-color:#2ea043;color:#7ee787}
+table{border-collapse:collapse;width:100%;margin-top:8px;font-size:13.5px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line)} th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+.note{color:var(--muted);font-size:12.5px;line-height:1.5;margin-top:10px}
+dialog{background:#11161d;color:var(--text);border:1px solid #30363d;border-radius:10px;padding:18px 20px;max-width:440px}
+dialog::backdrop{background:rgba(0,0,0,.55)} dialog h2{margin:0 0 6px;font-size:17px}
+.soil{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.soil button{text-align:left;padding:10px 12px} .soil b{display:block;font-size:14px} .soil span{color:var(--muted);font-size:12.5px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2a1f;border:1px solid #2ea043;color:#aff5b4;padding:8px 14px;border-radius:8px;font-size:13px;display:none}
+</style>
+<link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
+</head>
+<body>
+<header><a href="index.html" id="back">← IAQ Controller</a><h1 id="title">Filter</h1><span id="conn" class="demo">DEMO</span><a href="guide.html" style="margin-left:12px">Docs ›</a></header>
+<nav id="nav"></nav>
+<main>
+  <div class="cards">
+    <div class="card"><h3>Life remaining</h3><div class="big" id="life">—</div><div class="note" id="basis"></div>
+      <div class="btns"><button id="bCheck" data-tip="Click here to set filter life to 30 days">Checked filter – not soiled yet</button><button class="pri" id="bRep">Log filter replacement now</button></div></div>
+    <div class="card"><h3>Filter</h3><dl id="spec"></dl></div>
+    <div class="card"><h3>This filter so far</h3><dl id="use"></dl></div>
+  </div>
+  <h3 style="margin:22px 0 4px;font-size:14px">Log</h3>
+  <table id="log"></table>
+  <div class="note">Life is tracked as air volume (runtime × estimated CFM through this filter). Until one full cycle has been logged, the change interval is 60 days. "Checked, not soiled yet" sets the life remaining to 30 days from that moment. After each logged replacement, the soiling level adjusts the target volume for the next change: light → wait about 30% longer, moderate → same, heavy → about 25% sooner (blended with the previous target). The first replacement after logging began only starts the clock, since the old filter's install date is unknown.</div>
+</main>
+<dialog id="dRep"><h2>Log filter replacement</h2><div class="note" style="margin-top:0">How dirty was the filter you just took out?</div>
+  <div class="soil">
+    <button data-soil="1"><b>Light</b><span>Barely discolored. It could have gone longer.</span></button>
+    <button data-soil="2"><b>Moderate</b><span>Evenly gray. About the right time to change it.</span></button>
+    <button data-soil="3"><b>Heavy</b><span>Dark or loaded. It should have been changed sooner.</span></button>
+  </div>
+  <div style="text-align:right"><button id="dRepC">Cancel</button></div></dialog>
+<div id="toast"></div>
+<script src="../uibuilder/uibuilder.iife.min.js" onerror="window.__noUib=true"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const id=(new URLSearchParams(location.search).get('id')||'oa');
+const demo=location.search.includes('demo');
+const IDS={oa:'Outdoor air',ea:'Exhaust air',dh:'Dehum return'};
+for(const k in IDS){const a=document.createElement('a');a.href='filters.html?id='+k+(demo?'&demo':'');a.textContent=IDS[k];if(k===id)a.className='sel';$('nav').appendChild(a)}
+if(demo)$('back').href='index.html?demo';
+let state=null, live=false, lastMsg=0;
+const SOIL={1:'Light',2:'Moderate',3:'Heavy'};
+function toast(s){const t=$('toast');t.textContent=s;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3500)}
+function send(p){ if(live&&window.uibuilder){uibuilder.send({topic:'iaq/cmd',payload:p});return true} demoCmd(p);return true }
+const d=t=>new Date(t).toLocaleDateString([], {year:'numeric',month:'short',day:'numeric'});
+const ft=v=>v>=1e6?(v/1e6).toFixed(2)+' M ft³':Math.round(v).toLocaleString()+' ft³';
+let lastLog='';
+function render(){
+  const f=state&&state.filters&&state.filters[id];
+  if(live){const st=$('conn'),stale=Date.now()-lastMsg>10000;st.className=stale?'stale':'live';st.textContent=stale?'NO DATA':'LIVE'}
+  if(!f)return;
+  document.title=`${f.media} · ${f.name}`; $('title').textContent=`${f.name} filter · ${f.media}`;
+  const r=Math.round(f.remaining);
+  $('life').textContent=r>=0?`${r} day${r===1?'':'s'}`:`Overdue ${-r} day${r===-1?'':'s'}`;
+  $('life').className='big '+(r<=0?'over':r<=14?'soon':'ok');
+  $('basis').textContent=`Due ${d(f.dueAt)} · `+(f.basis==='checked'?'checked, not soiled: 30 days from the check':f.basis==='learned'?`learned target ${ft(f.target)}`:'default 60 days');
+  $('spec').innerHTML=`<dt>Cabinet</dt><dd>${f.cabinet}</dd><dt>Replacement media</dt><dd><b>${f.media}</b></dd><dt>MERV</dt><dd>${f.merv}</dd><dt>Size</dt><dd>${f.size}</dd><dt>Location</dt><dd>${f.where}</dd>`;
+  $('use').innerHTML=`<dt>In service since</dt><dd>${d(f.since)}${f.known?'':' (logging start)'}</dd><dt>Days</dt><dd>${f.days.toFixed(1)}</dd><dt>Air through it</dt><dd>${ft(f.vol)}</dd><dt>Average airflow</dt><dd>${f.avgCfm==null?'—':f.avgCfm+' CFM'}</dd><dt>Airflow now</dt><dd>${f.cfm} CFM</dd>`;
+  const key=JSON.stringify(f.log);
+  if(key!==lastLog){lastLog=key;
+    $('log').innerHTML='<tr><th>Date</th><th>Event</th><th>Days in service</th><th>Air through it</th><th>Learned target</th></tr>'+
+      (f.log.length?[...f.log].reverse().map(e=>`<tr><td>${new Date(e.t).toLocaleString()}</td><td>${e.type==='replace'?`Replaced (old filter: ${SOIL[e.soil]})`:'Checked, not soiled yet (life set to 30 days)'}</td><td>${e.days}</td><td>${ft(e.vol)}</td><td>${e.learned?ft(e.learned):'—'}</td></tr>`).join(''):'<tr><td colspan="5" class="note">No entries yet.</td></tr>')}
+}
+$('bCheck').onclick=()=>{if(send({cmd:'filter',id,action:'check'}))toast('Logged: checked, not soiled yet. Filter life set to 30 days.')};
+$('bRep').onclick=()=>$('dRep').showModal();
+$('dRepC').onclick=()=>$('dRep').close();
+document.querySelectorAll('[data-soil]').forEach(b=>b.onclick=()=>{const s=+b.dataset.soil;$('dRep').close();if(send({cmd:'filter',id,action:'replace',soil:s}))toast(`Replacement logged (old filter: ${SOIL[s]}).`)});
+// demo
+function demoState(){const now=Date.now(),D=86400000;
+  const mk=(media,name,cab,merv,size,where,rem)=>({media,name,cabinet:cab,merv,size,where,remaining:rem,dueAt:now+rem*D,basis:'default',extDays:0,target:null,since:now-(60-rem)*D,days:60-rem,vol:(60-rem)*90*1440,avgCfm:90,cfm:180,known:false,log:[]});
+  return{filters:{oa:mk('Aprilaire 416','Outdoor air','Aprilaire 1410',16,'16x25x4','Outdoor air duct, before the ERV',52),
+    ea:mk('Aprilaire 413','Exhaust air','Aprilaire 1410',13,'16x25x4','Exhaust air upstream of the ERV',12),
+    dh:mk('Aprilaire 216','Dehum return','Aprilaire 1210',16,'20x25x4','Dehumidifier return plenum, house air only',-3)}}}
+function demoCmd(c){const f=state.filters[c.id],now=Date.now();
+  if(c.action==='check'){f.remaining=30;f.basis='checked';f.dueAt=now+30*86400000;f.log.push({t:now,type:'check',days:+f.days.toFixed(1),vol:f.vol})}
+  else{f.log.push({t:now,type:'replace',soil:c.soil,days:+f.days.toFixed(1),vol:f.vol,learned:null});Object.assign(f,{remaining:60,basis:'default',dueAt:now+60*86400000,since:now,days:0,vol:0,extDays:0,known:true})}}
+if(!demo&&!window.__noUib&&window.uibuilder){live=true;uibuilder.start();
+  uibuilder.onChange('msg',m=>{if(m&&m.topic==='iaq/state'){state=m.payload;lastMsg=Date.now()}});$('conn').className='stale';$('conn').textContent='CONNECTING'}
+else{state=demoState();$('conn').textContent='DEMO (simulated)'}
+setInterval(render,1000);render();
+</script>
+</body>
+</html>

@@ -1,0 +1,1027 @@
+<!doctype html>
+<!--
+  IAQ Controller - BAS-style status page (v3, 2026-12-16).
+  Runs on: the IAQ Pi, served by Node-RED uibuilder at /iaq/ (rack-independent).
+  Data:    live state pushed by the "IAQ state" node (msg.topic 'iaq/state').
+  Control: clicks send {topic:'iaq/cmd'} to the "IAQ settings & commands" node. Manual calls are
+           timed and only ADD demand; wired inputs always win. ?demo (or no uibuilder) = simulator.
+  Airflow: estimates. ERV 180 CFM; zones split by weight (closed 1, open 1.92, open shower 2.5),
+           from Joel's measurements: closed ZRT regulates to 30 CFM, one open zone ~50 (shower ~60).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IAQ Controller</title>
+<style>
+:root{--bg:#0b0f14;--text:#d6dde4;--muted:#b0bac5;--on:#3fb950;--off:#6e7781;--ring:#388bfd;--cExh:#ffb547;--cVent:#5ce1ff;--cTimer:#56d364;--call:#e3b341;--warn:#f85149;--link:#79b8ff;
+--ductEdge:#3b6a8c;--duct:#17293a;--cable:#5c4a1a;--cableOn:#e3b341}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+header{display:flex;gap:14px;align-items:center;height:42px;padding:0 16px;border-bottom:1px solid #21262d}
+header h1{font-size:17px;margin:0;font-weight:600;letter-spacing:.3px}
+#conn{padding:2px 9px;border-radius:10px;font-size:12px;font-weight:600}
+#conn.live{background:#12361f;color:var(--on)} #conn.demo{background:#3a2a05;color:var(--call)} #conn.stale{background:#3d1214;color:var(--warn)}
+#docs{margin-left:auto} #clock{color:var(--muted);font-size:13px}
+svg{display:block;width:100vw;height:calc(100vh - 42px - var(--simh,0px))}
+text{fill:var(--text);font-size:13px}
+.name{font-size:14px;font-weight:600}
+a.lnk{cursor:pointer} a.lnk .name{fill:#cae3ff} .lbtn{fill:#13233a;stroke:var(--ring);stroke-width:1.3} a.lnk:hover .lbtn{fill:#1d3a5f;stroke:#79b8ff}
+.st{font-size:11.5px;fill:var(--muted)}
+.pend{font-size:11.5px;fill:var(--call);font-weight:600}
+.warn{font-size:12px;fill:var(--warn);font-weight:700}
+.cfm{font-size:11px;fill:#6fa8d6}
+.lbl{font-size:11px;fill:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.glyph{font-size:10px;font-weight:700;fill:#0b0f14;text-anchor:middle;dominant-baseline:central}
+.glyph.off{fill:var(--muted)}
+.rd{font-size:13px;font-weight:600} .rd.hi{fill:var(--warn)}
+.sp{font-size:12px;fill:#9fd3a8} .sp.off{fill:var(--muted)}
+.click{cursor:pointer} .ring{fill:none;stroke:var(--ring);stroke-opacity:.6;stroke-width:1.6;animation:pulse 1.4s ease-in-out 3}
+.click:hover .ring{stroke-opacity:1;stroke-width:2.4;filter:drop-shadow(0 0 5px #388bfd)} .click:hover{filter:brightness(1.2)}
+.info{cursor:help} .iring{fill:none;stroke:#8b949e;stroke-opacity:.7;stroke-width:1.3;stroke-dasharray:3 3} .info:hover .iring{stroke:#d6dde4;stroke-opacity:1}
+#tip{position:fixed;z-index:6;max-width:380px;background:#161d27;border:1px solid #3a4a5c;border-radius:8px;padding:10px 12px;font-size:12.5px;line-height:1.5;color:var(--text);box-shadow:0 6px 24px rgba(0,0,0,.5);display:none;pointer-events:none}
+#tip h4{margin:0 0 4px;font-size:13.5px;color:#fff} #tip b{color:#fff} #tip .k{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;margin-top:6px}
+#legend u{display:inline-block;width:14px;height:12px;border:1.3px dashed #8b949e;border-radius:50%;vertical-align:middle;margin-right:5px}
+@keyframes pulse{0%,100%{stroke-opacity:.6}50%{stroke-opacity:1;stroke-width:3}}
+#legend{font-size:12px;color:var(--muted);display:flex;gap:14px;align-items:center}
+#legend i{display:inline-block;width:16px;height:12px;border:1.6px solid var(--ring);border-radius:4px;vertical-align:middle;margin-right:5px}
+#legend b{display:inline-block;padding:0 6px;background:#13233a;border:1.3px solid var(--ring);border-radius:4px;color:#cae3ff;font-weight:600;font-size:11px;margin-right:5px}
+.mvl{font-size:11px;font-weight:600}
+.hit{fill:transparent;cursor:pointer}
+#sim{position:fixed;left:0;right:0;bottom:0;background:#11161d;border-top:1px solid #21262d;padding:6px 10px;display:none;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px}
+#sim b{color:var(--call);margin-right:6px}
+button{background:#1c232c;color:var(--text);border:1px solid #30363d;border-radius:5px;padding:5px 10px;font-size:13px;cursor:pointer}
+button:hover{border-color:#57606a} button.on{background:#4a3708;border-color:var(--call);color:#ffd77a}
+button.pri{background:#12361f;border-color:#2ea043;color:#7ee787} button.dang{border-color:#8b2c2c;color:#ff9b93}
+#sim button{padding:4px 8px;font-size:12px}
+dialog{background:#11161d;color:var(--text);border:1px solid #30363d;border-radius:10px;padding:18px 20px;min-width:340px;max-width:460px}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h2{margin:0 0 4px;font-size:17px} dialog .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px}
+dialog .grid{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+dialog .row{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:13.5px}
+dialog .row label{min-width:120px;color:var(--muted)}
+dialog input[type=number]{width:54px;background:#0b0f14;color:var(--text);border:1px solid #30363d;border-radius:5px;padding:4px 6px;font-size:13px}
+dialog .act{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+dialog fieldset{border:1px solid #21262d;border-radius:8px;margin:10px 0;padding:8px 12px}
+dialog legend{font-weight:600;font-size:13.5px;padding:0 4px}
+.note{background:#1d2430;border-left:3px solid var(--call);padding:8px 10px;font-size:12.5px;line-height:1.45;margin:8px 0;border-radius:4px}
+.man{color:var(--call);font-weight:600;font-size:13px;margin:6px 0}
+.tog{display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+.tog input{width:18px;height:18px}
+.step{display:inline-flex;align-items:center;gap:4px} .step button{padding:2px 8px}
+dialog input.bad{border-color:var(--warn)!important;color:var(--warn);background:#2a1214}
+.err{background:#2a1214;border-left:3px solid var(--warn);color:#ffb3ad;padding:8px 10px;font-size:12.5px;line-height:1.45;margin:8px 0;border-radius:4px;display:none}
+.hint{color:var(--muted);font-size:12px} .res{font-size:13px;line-height:1.6} .res b{color:#fff}
+.dis{opacity:.4;pointer-events:none} button:disabled{opacity:.45;cursor:not-allowed}
+dialog.wide{max-width:560px} dialog{max-height:94vh;overflow:auto}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2a1f;border:1px solid #2ea043;color:#aff5b4;padding:8px 14px;border-radius:8px;font-size:13px;display:none;z-index:5}
+</style>
+<link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
+<style id="hmi">
+/* overview diagram, themed (mockup) */
+svg#s{height:calc(100vh - 48px - 60px - var(--simh,0px))!important}
+text{fill:var(--text)} .name{font-weight:600}
+a.lnk .name{fill:var(--strong)!important}
+.lbtn{fill:var(--btn)!important;stroke:var(--btnEdge)!important;stroke-width:1.2!important}
+a.lnk:hover .lbtn{fill:var(--btnHover)!important;stroke:var(--ring)!important}
+.st{fill:var(--muted)!important} .pend{fill:var(--pend)!important} .warn{fill:var(--warn)!important}
+.cfm{fill:var(--call)!important;font-weight:500}
+.lbl{fill:var(--muted)!important;font-weight:600;letter-spacing:.7px}
+.glyph{fill:var(--glyphOn)!important;font-weight:600} .glyph.off{fill:var(--text)!important}
+.rd{fill:var(--strong)} .rd.hi{fill:var(--warn)!important}
+.sp{fill:var(--on)!important} .sp.off{fill:var(--muted)!important}
+.mvl{fill:var(--on)}
+/* clickable: a quiet solid outline, no glow; hover darkens it */
+.ring{stroke:var(--ring)!important;stroke-opacity:.45!important;stroke-width:1.4!important}
+.click:hover .ring{stroke-opacity:1!important;stroke-width:2!important;filter:none!important}
+.click:hover{filter:none!important}
+.iring{stroke:var(--muted)!important;stroke-opacity:.6!important}
+.info:hover .iring{stroke:var(--strong)!important;stroke-opacity:1!important}
+/* phone sheets */
+body.phone #clock, body.phone #mode, body.narrow #clock, body.narrow #mode{display:none}
+body.phone header h1, body.narrow header h1{font-size:16px!important}
+</style>
+</head>
+<body>
+<header><h1>IAQ Controller</h1><span id="conn" class="demo">DEMO</span><span id="mode" style="font-size:13px;color:var(--muted)"></span><span id="legend"><span><i></i>click for actions</span><span><b>Name ›</b>opens a page</span><span><u></u>hover for info</span></span><a id="docs" href="guide.html" style="color:#cae3ff;text-decoration:none;font-size:12.5px;font-weight:600;padding:3px 10px;background:#13233a;border:1.3px solid #388bfd;border-radius:6px">Docs ›</a><span id="clock" style="margin-left:14px"></span></header>
+<svg id="s" viewBox="0 24 1460 702" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <radialGradient id="g-hot"><stop offset="0" stop-color="var(--fCore)"/><stop offset=".45" stop-color="var(--fHot)"/><stop offset="1" stop-color="var(--fHot)" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g-ex"><stop offset="0" stop-color="var(--fCore)"/><stop offset=".4" stop-color="var(--fEx)"/><stop offset="1" stop-color="var(--fEx)" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g-oa"><stop offset="0" stop-color="var(--fCore)"/><stop offset=".4" stop-color="var(--fOa)"/><stop offset="1" stop-color="var(--fOa)" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g-su"><stop offset="0" stop-color="var(--fCore)"/><stop offset=".4" stop-color="var(--fSu)"/><stop offset="1" stop-color="var(--fSu)" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g-re"><stop offset="0" stop-color="var(--fCore)"/><stop offset=".4" stop-color="var(--fRe)"/><stop offset="1" stop-color="var(--fRe)" stop-opacity="0"/></radialGradient>
+  </defs>
+  <g id="L-edge"></g><g id="L-fill"></g><g id="L-cable"></g><g id="L-blob"></g><g id="L-icon"></g><g id="L-text"></g>
+</svg>
+<div id="sim"></div>
+<div id="toast"></div>
+<div id="tip"></div>
+
+<dialog id="dDur"><h2 id="dDurT"></h2><div class="sub" id="dDurS"></div><div class="man" id="dDurM"></div>
+  <div class="grid" id="dDurG"></div>
+  <div class="row"><label>Custom</label><input type="number" id="dDurH" data-min="0" data-max="24" data-int="1" data-name="Hours" value="0"> h <input type="number" id="dDurMin" data-min="0" data-max="59" data-int="1" data-name="Minutes" value="45"> min <button class="pri" id="dDurGo">Start</button></div>
+  <div class="err" id="dDurE"></div>
+  <div class="act"><button class="dang" id="dDurX">Cancel manual demand</button><button id="dDurC">Close</button></div></dialog>
+
+<dialog id="dSet"><h2>Dehumidification settings</h2>
+  <div class="sub" id="dSetS"></div>
+  <fieldset><legend><label class="tog"><input type="checkbox" id="rhOn"> Relative humidity (RH)</label></legend>
+    <div class="row"><label>Setpoint</label><span class="step"><button data-s="rhSp:-1">▼</button><input type="number" id="rhSp" data-min="30" data-max="70" data-int="1" data-name="RH setpoint"><button data-s="rhSp:1">▲</button></span> %</div>
+    <div class="row"><label>Deadband</label><span class="step"><button data-s="rhDb:-0.5">▼</button><input type="number" id="rhDb" data-min="1" data-max="10" data-step="0.5" data-name="RH deadband"><button data-s="rhDb:0.5">▲</button></span> % <span class="hint">stops at setpoint − deadband</span></div></fieldset>
+  <fieldset><legend><label class="tog"><input type="checkbox" id="dpOn"> Dew point (DP)</label></legend>
+    <div class="row"><label>Setpoint</label><span class="step"><button data-s="dpSp:-0.5">▼</button><input type="number" id="dpSp" data-min="35" data-max="70" data-step="0.5" data-name="DP setpoint"><button data-s="dpSp:0.5">▲</button></span> °F</div>
+    <div class="row"><label>Deadband</label><span class="step"><button data-s="dpDb:-0.5">▼</button><input type="number" id="dpDb" data-min="0.5" data-max="5" data-step="0.5" data-name="DP deadband"><button data-s="dpDb:0.5">▲</button></span> °F</div></fieldset>
+  <div class="note" id="bothNote" style="display:none"><b>Both RH and DP are on.</b> The dehumidifier runs when <i>either</i> one is above its setpoint, and keeps running until <i>both</i> are back below setpoint minus their deadband. The dining-room humidistat (input 11) can always call on its own.<div id="bothEq" style="margin-top:6px"></div></div>
+  <fieldset><legend><label class="tog"><input type="checkbox" id="mixOn"> Mixing (blower only, on dew point spread)</label></legend>
+    <div class="row"><label>Start at spread ≥</label><span class="step"><button data-s="mixStart:-0.5">▼</button><input type="number" id="mixStart" data-min="1" data-max="15" data-step="0.5" data-name="Mixing start"><button data-s="mixStart:0.5">▲</button></span> °F</div>
+    <div class="row"><label>Stop at spread ≤</label><span class="step"><button data-s="mixStop:-0.5">▼</button><input type="number" id="mixStop" data-min="0" data-max="14" data-step="0.5" data-name="Mixing stop"><button data-s="mixStop:0.5">▲</button></span> °F</div>
+    <div class="row"><label>Minimum run</label><span class="step"><button data-s="mixRun:-1">▼</button><input type="number" id="mixRun" data-min="0" data-max="60" data-int="1" data-name="Minimum run"><button data-s="mixRun:1">▲</button></span> min</div>
+    <div class="row"><label>Wait after compressor</label><span class="step"><button data-s="mixWait:-1">▼</button><input type="number" id="mixWait" data-min="0" data-max="60" data-int="1" data-name="Wait after compressor"><button data-s="mixWait:1">▲</button></span> min <span class="hint">coil drains</span></div></fieldset>
+  <div class="err" id="dSetE"></div>
+  <div class="note">Readings: ecobee / Daikin Envi house averages via Home Assistant (cloud). DP is calculated from average temperature + average RH. Spread = wettest room DP − driest room DP. If the data is more than 10 minutes old, the RH, DP and mixing calls stop and only the humidistat and manual calls work.</div>
+  <div class="act"><button id="dSetC">Cancel</button><button class="pri" id="dSetOk">Save</button></div></dialog>
+
+<dialog id="dMin" class="wide"><h2>Minimum ventilation</h2>
+  <div class="note"><b>Ventilate AUTO</b> makes sure the house gets enough fresh air every hour. Any time the ERV runs counts toward the minimum, including runs for bathroom exhaust, because the ERV brings in one CFM of filtered outdoor air for every CFM it exhausts. If bathroom exhaust and Ventilate calls already ran the ERV long enough in an hour, Ventilate AUTO does nothing that hour. If they didn't, it runs the ERV (regular speed) near the end of the hour to make up the difference.</div>
+  <div class="res" id="mvNow"></div>
+  <fieldset><legend>ASHRAE 62.2-2025 calculation</legend>
+
+    <div class="row"><label>Conditioned floor area</label><input type="number" id="mvFloor" data-min="300" data-max="20000" data-int="1" data-name="Floor area" style="width:80px"> ft²</div>
+    <div class="row"><label>Bedrooms</label><input type="number" id="mvBr" data-min="0" data-max="12" data-int="1" data-name="Bedrooms"></div>
+    <div class="row"><label>ERV airflow</label><input type="number" id="mvErv" data-min="70" data-max="220" data-int="1" data-name="ERV airflow"> CFM <span class="hint">VE70220 range 70–220</span></div>
+    <div class="row"><label class="tog" style="min-width:0;color:var(--text)"><input type="checkbox" id="mvBd"> I have blower door results (infiltration credit)</label></div>
+    <div id="mvBdF">
+      <div class="row"><label>CFM50</label><input type="number" id="mvQ50" data-min="100" data-max="10000" data-int="1" data-name="CFM50" style="width:80px"> CFM <span class="hint">at 50 Pa</span></div>
+      <div class="row"><label>Weather &amp; shielding (wsf)</label><input type="number" id="mvWsf" data-min="0.1" data-max="1" data-step="0.01" data-name="wsf"> <span class="hint">62.2 Normative Appendix B, nearest station</span></div>
+      <div class="row"><label>Height above grade (H)</label><input type="number" id="mvH" data-min="8" data-max="60" data-step="0.5" data-name="Height"> ft <span class="hint">lowest to highest above-grade point</span></div>
+      <div class="row"><label>Exposed fraction (Aext)</label><input type="number" id="mvAext" data-min="0.1" data-max="1" data-step="0.01" data-name="Aext"> <span class="hint">1.0 = detached house</span></div>
+    </div>
+    <div class="row"><label class="tog" style="min-width:0;color:var(--text)"><input type="checkbox" id="fcOn"> Filtration credit (−20%) from air-handler filters</label></div>
+    <div id="fcF">
+      <div class="hint" style="margin:-2px 0 6px">62.2-2025 §4.1.4: applies on days when MERV 13+ filters on recirculating air handlers reach every bedroom and living area, and the filtered airflow gives a particle reduction factor of at least 2.1.</div>
+      <div class="row"><label class="tog" style="min-width:0;color:var(--text)"><input type="radio" name="fcMode" id="fcTons"> By tonnage</label><label class="tog" style="min-width:0;color:var(--text);margin-left:14px"><input type="radio" name="fcMode" id="fcCfmR"> By total CFM</label></div>
+      <div class="row" id="fcTonsR"><label>Total capacity</label><input type="number" id="fcT" data-min="0.5" data-max="50" data-step="0.25" data-name="Tons"> tons × <input type="number" id="fcCpt" data-min="200" data-max="500" data-int="1" data-name="CFM per ton"> CFM/ton</div>
+      <div class="row" id="fcCfmRow"><label>Total airflow</label><input type="number" id="fcCfm" data-min="100" data-max="20000" data-int="1" data-name="Total CFM" style="width:80px"> CFM</div>
+      <div class="row"><label>Fan runtime</label><input type="number" id="fcRun" data-min="1" data-max="100" data-int="1" data-name="Fan runtime"> % of the day <span class="hint">average across these air handlers</span></div>
+      <div class="row"><label class="tog" style="min-width:0;color:var(--text)"><input type="checkbox" id="fcMerv"> All these filters are MERV 13 or better</label></div>
+      <div class="row"><label class="tog" style="min-width:0;color:var(--text)"><input type="checkbox" id="fcCov"> They serve every bedroom and living area</label></div>
+      <div class="res" id="fcRes"></div>
+    </div>
+    <div class="res" id="mvRes"></div>
+    <div class="err" id="mvWarn" style="border-color:var(--call);background:var(--note);color:var(--pend)"></div>
+  </fieldset>
+  <div class="row"><label class="tog" style="min-width:0;color:var(--text)"><input type="radio" name="mvMode" id="mvUse"> <span id="mvUseL">Use ASHRAE 62.2-2025 calculated value</span></label></div>
+  <div class="row"><label class="tog" style="min-width:120px;color:var(--text)"><input type="radio" name="mvMode" id="mvOvRad"> Override</label><span id="mvOvR"><span class="step"><button data-s="mvOv:-1">▼</button><input type="number" id="mvOv" data-min="1" data-max="60" data-int="1" data-name="Override"><button data-s="mvOv:1">▲</button></span> min per 60 min</span></div>
+  <div class="err" id="mvE"></div>
+  <div class="act"><button id="dMinC">Cancel</button><button class="pri" id="dMinOk">Save</button></div></dialog>
+
+<script src="../uibuilder/uibuilder.iife.min.js" onerror="window.__noUib=true"></script>
+<script>
+'use strict';
+// ---------- config ----------
+const ZONES=['Master toilet','Mud room','Guest bath (down)','Guest rm bath (up)','Kids bath (up)','Master shower'];
+const NZ=ZONES.length;
+const CFM={high:180,dehum:400,wClosed:1,wOpen:1.92,wOpenShower:2.5};
+const TWO_SPEED=false; // true once relay 11 alone gives ERV low speed (CONT mode + power switching); see README
+let X, rowY, ALLY;   // set by the layout being drawn
+const NS='http://www.w3.org/2000/svg', $=id=>document.getElementById(id);
+const L={edge:$('L-edge'),fill:$('L-fill'),cable:$('L-cable'),blob:$('L-blob'),icon:$('L-icon'),text:$('L-text')};
+function el(tag,a,p){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const dOf=pts=>'M'+pts.map(p=>p.join(',')).join(' L');
+
+// ---------- drawing primitives ----------
+const DUCTS={}, CABLES={}, ICONS={}, TXT={};
+// Edges and fills are separate layers, so a fill paints over the walls of any duct it joins (tees/elbows).
+function duct(id,pts,kind,cap='butt'){
+  const d=dOf(pts);
+  el('path',{d,fill:'none',stroke:'var(--ductEdge)','stroke-width':18,'stroke-linejoin':'miter','stroke-linecap':cap},L.edge);
+  const p=el('path',{d,fill:'none',stroke:'var(--duct)','stroke-width':13,'stroke-linejoin':'miter','stroke-linecap':cap},L.fill);
+  const len=p.getTotalLength(), n=Math.ceil(len/34)+1, blobs=[];
+  for(let i=0;i<n;i++)blobs.push(el('circle',{r:7,fill:`url(#g-${kind})`,visibility:'hidden'},L.blob));
+  DUCTS[id]={p,len,blobs,kind,phase:Math.random()*34,cfm:0};
+}
+function hotDuct(id,on){const D=DUCTS[id];if(!D||D.hot===on)return;D.hot=on;
+  D.blobs.forEach(b=>{b.setAttribute('fill',on?'url(#g-hot)':`url(#g-${D.kind})`);b.setAttribute('r',on?8.5:7)});
+  D.p.setAttribute('stroke',on?'var(--ductHot)':'var(--duct)')}
+function cable(id,pts){CABLES[id]=el('path',{d:dOf(pts),fill:'none',stroke:'var(--cable)','stroke-width':2,'stroke-dasharray':'5 4'},L.cable)}
+function tap(x,y){el('circle',{cx:x,cy:y,r:3,fill:'var(--cable)'},L.cable)}
+function clickable(g,fn,title,ring){
+  g.classList.add('click'); g.addEventListener('click',fn);
+  if(ring){const r=ring.r?el('circle',{cx:ring.cx||0,cy:ring.cy||0,r:ring.r,class:'ring'},g):el('rect',{x:ring.x,y:ring.y,width:ring.w,height:ring.h,rx:8,class:'ring'},g);g.insertBefore(r,g.firstChild)}
+  if(title){const t=el('title',{},g);t.textContent=title}
+}
+// hover (or tap) explanation for info-only components
+function info(g,ring,html){
+  if(ring){g.classList.add('info');
+    const r=ring.r?el('circle',{cx:ring.cx||0,cy:ring.cy||0,r:ring.r,class:'iring'},g):el('rect',{x:ring.x,y:ring.y,width:ring.w,height:ring.h,rx:8,class:'iring'},g);
+    g.insertBefore(r,g.firstChild)}
+  const tip=$('tip'), show=e=>{tip.innerHTML=typeof html==='function'?html():html;tip.style.display='block';const w=tip.offsetWidth,h=tip.offsetHeight;
+    let x=e.clientX+16,y=e.clientY+16;if(x+w>innerWidth-8)x=e.clientX-w-16;if(y+h>innerHeight-8)y=innerHeight-h-8;tip.style.left=x+'px';tip.style.top=y+'px'};
+  g.addEventListener('mousemove',show);g.addEventListener('mouseleave',()=>tip.style.display='none');
+  if(ring)g.addEventListener('click',e=>{e.stopPropagation();tip.style.display==='block'?tip.style.display='none':show(e)});
+}
+document.addEventListener('click',()=>{$('tip').style.display='none'});
+{const sm=HTMLDialogElement.prototype.showModal;HTMLDialogElement.prototype.showModal=function(){$('tip').style.display='none';return sm.call(this)}}
+const SEQ_TABLE='<table style="border-collapse:collapse;margin-top:4px;font-size:12px"><tr style="color:var(--muted)"><td>Mode</td><td style="padding:0 8px">ERV S/A</td><td>Mix</td><td style="padding:0 8px">Dehum S/A</td></tr>'+
+  '<tr><td>ERV</td><td style="padding:0 8px">open</td><td>closed</td><td style="padding:0 8px">closed</td></tr>'+
+  '<tr><td>ERV-Dehum</td><td style="padding:0 8px">closed</td><td>open</td><td style="padding:0 8px">open</td></tr>'+
+  '<tr><td>Dehum</td><td style="padding:0 8px">closed</td><td>closed</td><td style="padding:0 8px">open</td></tr>'+
+  '<tr><td>Off</td><td style="padding:0 8px">closed</td><td>closed</td><td style="padding:0 8px">closed</td></tr></table>';
+const TIPS={
+  erv:`<h4>ERV · Daikin VE70220</h4>Energy recovery ventilator, ~180 CFM balanced: it exhausts the bathrooms through the ZRT dampers and brings in the same volume of filtered outdoor air, recovering heat and moisture between the two streams.
+<div class="k">Runs on</div>Any zone or ALL exhaust call, a Ventilate call (DCV input 10 or manual), or the automatic minimum-ventilation timer. Relay 11 = run. Relay 10 = high-speed call (Ventilate, or 4+ zones open).
+<div class="k">Click</div>Runtime history and stats.`,
+  dehum:()=>`<h4>Dehumidifier · Ultra-Aire SD12</h4>Whole-house dehumidifier, ~400 CFM, on its own return, sharing the supply duct with the ERV. With the ERV also running, outdoor air is mixed into its inlet and dried first.
+<div class="k">Compressor (relay 9)</div>Dining-room humidistat (input 11), RH or DP setpoints, or manual. <b>Anti-short-cycle</b> (with the control update): at least 5 min off before a restart and 5 min run once started.
+<div class="k">Blower only (relay 15)</div>Manual, or mixing when the dew point spread between rooms is high. Waits ${state&&state.settings?state.settings.mix.afterComp:15} min after the compressor so the coil drains.
+<div class="k">Click</div>Runtime history and stats.`,
+  oa:`<h4>Outdoor-air filter · Aprilaire 416 (MERV 16)</h4>Aprilaire 1410 cabinet, 16×25×4, in the outdoor-air duct ahead of the ERV.
+<div class="k">Why</div>Cleans everything brought in from outside (pollen, smoke, PM2.5) and keeps the ERV core clean. Airflow = ERV airflow whenever the ERV runs.
+<div class="k">Click</div>Life, log, specs, record a check or replacement.`,
+  ea:`<h4>Exhaust-air filter · Aprilaire 413 (MERV 13)</h4>Aprilaire 1410 cabinet, 16×25×4, in the exhaust trunk ahead of the ERV.
+<div class="k">Why</div>Protects the ERV core from bathroom lint and dust so it keeps recovering energy. It does not clean house air (this air leaves the house). Airflow = ERV airflow.
+<div class="k">Click</div>Life, log, specs, record a check or replacement.`,
+  dh:`<h4>Dehumidifier filter · Aprilaire 216 (MERV 16)</h4>Aprilaire 1210 cabinet, 20×25×4, in the dehumidifier return plenum. Filters house air only.
+<div class="k">Why</div>Protects the dehumidifier coil and cleans recirculated house air. Airflow ~400 CFM minus any outdoor air mixed in, whenever the compressor or blower runs.
+<div class="k">Click</div>Life, log, specs, record a check or replacement.`};
+const INFO={
+  seq:`<h4>Damper sequencer</h4>Logic on the Pi (the "Set DamperConfig" and "damper commands" nodes) that positions the three supply dampers (relays 12–14) to match the running equipment.
+<div class="k">When</div>Every time the mode changes. "Dehum" means the compressor <i>or</i> the blower-only call; both are treated the same.${SEQ_TABLE}
+<div class="k">How</div>The dampers move 3 s after a mode change. <b>Equipment that is already running keeps running</b>; nothing is shut down on a mode change. Equipment that is <i>starting</i> waits (ERV 15 s, dehumidifier 30 s) so its dampers are open before its fan starts (avoids high static pressure and noise).
+<div class="k">Why</div>The ERV and dehumidifier share the supply duct. Without the sequence one would push air backwards through the other. When both run, outdoor air is sent through the dehumidifier so it is dried before it reaches the house.`,
+  esa:`<h4>ERV supply-air damper (relay 13)</h4>Motorized damper between the ERV supply and the house supply trunk.
+<div class="k">When</div><b>Open</b> in ERV mode (ERV running, dehumidifier off). <b>Closed</b> in ERV-Dehum, Dehum and Off.
+<div class="k">Why</div>With the ERV running alone, outdoor air goes straight to the house. When the dehumidifier also runs, this closes so the ERV's air is routed through the mix damper and dried first, and so the dehumidifier can't blow backwards into the ERV. Closed when idle to stop air moving through the ERV by stack effect.`,
+  mix:`<h4>ERV / dehum mix damper (relay 14)</h4>Motorized damper that connects the ERV supply to the dehumidifier return plenum.
+<div class="k">When</div><b>Open</b> only in ERV-Dehum mode (both running). <b>Closed</b> otherwise.
+<div class="k">Why</div>With both units on, the ERV's outdoor air is fed into the dehumidifier's inlet and dried before it reaches the house. With only the dehumidifier on, it stays closed so the dehumidifier pulls house return air and not air backwards through the ERV.`,
+  dsa:`<h4>Dehumidifier supply-air damper (relay 12)</h4>Motorized damper between the dehumidifier outlet and the house supply trunk.
+<div class="k">When</div><b>Open</b> whenever the dehumidifier runs (compressor or blower only), in Dehum and ERV-Dehum modes. <b>Closed</b> in ERV and Off.
+<div class="k">Why</div>Lets the dehumidifier deliver into the supply trunk. Closed when the ERV runs alone so the ERV's supply air can't push backwards through the dehumidifier and its return.`};
+function lamp(id,x,y,glyph,onClick,title,w=32,h=30){
+  const g=el('g',{transform:`translate(${x},${y})`},L.icon);
+  const r=el('rect',{x:-w/2,y:-h/2,width:w,height:h,rx:6,fill:'var(--lampBg)',stroke:'var(--lampEdge)','stroke-width':1.5},g);
+  const t=el('text',{class:'glyph off'},g);
+  const ln=glyph.split('\n');
+  if(ln.length===1)t.textContent=glyph;
+  else ln.forEach((s2,i)=>{const sp=el('tspan',{x:0,y:i?7:-6},t);sp.textContent=s2;if(i)sp.style.fontSize='8.5px'});
+  if(onClick)clickable(g,onClick,title,{x:-w/2-5,y:-h/2-5,w:w+10,h:h+10});
+  ICONS[id]={kind:'lamp',r,t,w};
+  return g;
+}
+function damper(id,x,y,horiz,onClick,title){
+  const g=el('g',{transform:`translate(${x},${y})`},L.icon);
+  const c=el('circle',{r:14,fill:'var(--iconBg)',stroke:'var(--off)','stroke-width':2},g);
+  const b=el('line',{x1:-10,y1:0,x2:10,y2:0,stroke:'var(--off)','stroke-width':3.5,'stroke-linecap':'round'},g);
+  el('circle',{r:2.5,fill:'var(--pivot)'},g);
+  if(onClick)clickable(g,onClick,title,{r:19});
+  ICONS[id]={kind:'damper',c,b,base:horiz?0:90};
+  return g;
+}
+function fanIcon(id,fx,fy,parent,onClick,title){
+  const g=el('g',{},parent);
+  el('circle',{cx:fx,cy:fy,r:20,fill:'var(--iconBg)',stroke:'var(--iconRing)','stroke-width':2},g);
+  const fan=el('g',{},g);
+  for(let k=0;k<3;k++)el('path',{d:'M0,0 C6,-6 14,-4 17,-1 C10,2 4,3 0,0Z',fill:'var(--off)',transform:`rotate(${k*120})`},fan);
+  if(onClick)clickable(g,onClick,title,{r:25,cx:fx,cy:fy});
+  ICONS[id]={kind:'fan',fan,fx,fy,ang:0,on:false};
+}
+function box(id,x,y,w,h){const r=el('rect',{x,y,width:w,height:h,rx:8,fill:'var(--boxBg)',stroke:'var(--off)','stroke-width':2.5},L.icon);ICONS[id]={kind:'box',r};return r}
+// navigation button: blue pill with a chevron; set() re-fits it after a text change
+function btnLink(x,y,s,href,anchor='start',size='13px'){
+  const a=el('a',{href,class:'lnk'},L.text);
+  const r=el('rect',{rx:5,class:'lbtn',width:0},a);
+  const t=el('text',{x,y,class:'name','text-anchor':anchor},a); t.style.fontSize=size;
+  const o={t,set(v){t.textContent=v?v+' ›':'';if(!v){r.setAttribute('width',0);return}const b=t.getBBox();r.setAttribute('x',b.x-7);r.setAttribute('y',b.y-3);r.setAttribute('width',b.width+14);r.setAttribute('height',b.height+6)}};
+  o.set(s); return o;
+}
+function stext(id,x,y,anchor='middle'){
+  TXT[id]={a:el('text',{x,y,class:'st','text-anchor':anchor},L.text),b:el('text',{x,y:y+13,class:'pend','text-anchor':anchor},L.text)};
+}
+function label(x,y,s,cls='lbl',anchor='start'){const t=el('text',{x,y,class:cls,'text-anchor':anchor},L.text);t.textContent=s;return t}
+
+// ---------- layout ----------
+// Two drawings of the same system share every id: WIDE (desktop, landscape, full view) and TALL (phone portrait,
+// one column you scroll: zones, then the ERV below them, then the dehumidifier). render() finds parts by id only,
+// so either drawing can be on screen; drawLayout() clears the layers and draws the other one.
+let ZCFM, BUS, RD, RDG, SRC, SRC2, MVB, MVS, MVH, MVR, MVP, CL, WARN, FIL, LAYOUT=null;
+const VB={wide:[0,24,1460,702], tall:[0,10,474,1848]};
+function drawLayout(w){
+  for(const k in L)L[k].replaceChildren();
+  for(const o of[DUCTS,CABLES,ICONS,TXT])for(const k in o)delete o[k];
+  FIL={};
+  (w==='tall'?drawTall:drawWide)();
+  LAYOUT=w;
+  if(window.__ready)render();
+}
+// --- building blocks (positions passed in; everything inside is relative) ---
+function drawZones(hy){
+  label(X.name,hy,'Exhaust zones'); label(X.ctl,hy,'Control','lbl','middle'); label(X.zrt,hy,'ZRT damper','lbl','middle');
+  ZCFM=[];
+  for(let i=0;i<NZ;i++){
+    const y=rowY(i), n=i+1;
+    duct('z'+n,[[X.zrt,y],[X.trunk,y]],'ex');
+    cable('cz'+n,[[X.ctl+16,y],[X.zrt-14,y]]); tap(X.bus,y);
+    lamp('ctl'+n,X.ctl,y,'Z'+n,()=>dur('z'+n),'Start a timed call on zone '+n);
+    damper('zrt'+n,X.zrt,y,true,()=>dur('z'+n),'Start a timed call on zone '+n);
+    btnLink(X.name+7,y-3,n+'  '+ZONES[i],'detail.html?id=z'+n);
+    stext('ctl'+n,X.name,y+18,'start');
+    stext('zrt'+n,X.zrt,y+30);
+    ZCFM.push(label((X.zrt+X.trunk)/2+6,y-14,'','cfm','middle'));
+  }
+  cable('call',[[X.ctl+16,ALLY],[X.bus,ALLY],[X.bus,rowY(0)]]);
+  BUS=el('path',{fill:'none',stroke:'var(--cableOn)','stroke-width':2,visibility:'hidden'},L.cable);
+  lamp('ctlAll',X.ctl,ALLY,'ALL',()=>dur('exh'),'Start a timed exhaust call on all zones'); label(X.name,ALLY-2,'All zones','name'); label(X.name,ALLY+14,'Master bath timer','st');
+  stext('ctlAll',X.name,ALLY+30,'start');
+}
+function hoods(oaX,eaX,ly){
+  label(oaX,ly,'Outdoor air in','lbl','middle'); label(eaX,ly,'Exhaust out','lbl','middle');
+  for(const x of[oaX,eaX])el('rect',{x:x-25,y:ly+10,width:50,height:16,rx:3,fill:'var(--hoodBg)',stroke:'var(--ductEdge)'},L.icon);
+}
+function ervBox(x0,y0){
+  box('erv',x0,y0,240,130);
+  info(btnLink(x0+21,y0+24,'ERV','detail.html?id=erv','start','14px').t.parentNode,null,TIPS.erv);
+  stext('erv',x0+14,y0+44,'start');
+  fanIcon('ervFan',x0+210,y0+96,L.icon,()=>dur('vent'),'Start a timed ventilation call (same as Ventilate)');
+  lamp('hi',x0+32,y0+92,'HI'); label(x0+54,y0+90,'High speed','st','start'); label(x0+54,y0+104,'relay 10','st','start');
+  label(x0+14,y0+122,'Daikin VE70220','st');
+}
+function plenum(cx,cy){
+  el('rect',{x:cx-50,y:cy-40,width:100,height:80,rx:6,fill:'var(--boxBg)',stroke:'var(--ductEdge)','stroke-width':2},L.icon);
+  label(cx,cy-4,'Dehum','st','middle'); label(cx,cy+10,'return plenum','st','middle');
+}
+function dehumBox(x0,y0){
+  box('dehum',x0,y0,280,200);
+  info(btnLink(x0+21,y0+24,'Dehumidifier','detail.html?id=dehum','start','14px').t.parentNode,null,TIPS.dehum);
+  label(x0+14,y0+46,'Ultra-Aire SD12','st');
+  fanIcon('dhFan',x0+250,y0+48,L.icon,()=>dur('blower'),'Start a timed blower-only call');
+  label(x0+250,y0+82,'Blower','st','middle');
+  { // scroll compressor: a fixed scroll and an orbiting scroll (orbits without rotating, like the real thing)
+    const g=el('g',{transform:`translate(${x0+192},${y0+48})`},L.icon);
+    const c=el('circle',{r:18,fill:'var(--iconBg)',stroke:'var(--off)','stroke-width':2.5},g);
+    const cp=el('clipPath',{id:'compClip'},g); el('circle',{r:16},cp);
+    const spiral=(rot)=>{const pts=[];for(let t=0.6;t<=4.1*Math.PI;t+=0.18){const r=1.15*t;pts.push([r*Math.cos(t+rot),r*Math.sin(t+rot)])}
+      return 'M'+pts.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' L')};
+    const inner=el('g',{'clip-path':'url(#compClip)'},g);
+    const fixed=el('path',{d:spiral(0),fill:'none',stroke:'var(--off)','stroke-width':1.6,'stroke-linecap':'round',opacity:.55},inner);
+    const orb=el('path',{d:spiral(Math.PI),fill:'none',stroke:'var(--off)','stroke-width':2,'stroke-linecap':'round'},inner);
+    clickable(g,()=>dur('comp'),'Start a timed compressor (dehumidify) call',{r:23});
+    ICONS.comp={kind:'comp',c,fixed,orb,ph:0,on:false}; label(x0+192,y0+82,'Compressor','st','middle');
+  }
+  // readouts: value, setpoint arrows; click -> settings
+  RD={};
+  RDG=el('g',{},L.text); clickable(RDG,()=>openSettings(),'Click to change setpoints',{x:x0+6,y:y0+91,w:236,h:75});
+  el('rect',{x:x0+6,y:y0+91,width:236,height:75,fill:'transparent'},RDG);
+  const readout=(id,y,name)=>{
+    const n=el('text',{x:x0+14,y,class:'st'},RDG); n.textContent=name;
+    RD[id]={v:el('text',{x:x0+44,y,class:'rd'},RDG),s:el('text',{x:x0+110,y,class:'sp'},RDG)};
+  };
+  readout('rh',y0+110,'RH'); readout('dp',y0+132,'DP'); readout('sp',y0+154,'ΔDP');
+  SRC=label(x0+14,y0+181,'','st'); SRC2=label(x0+14,y0+194,'','st');
+  stext('comp',x0+14,y0+218,'start'); stext('blower',x0+14,y0+233,'start');
+}
+function ctlExh(cx,cy){lamp('exh',cx,cy,'Exhaust',()=>dur('exh'),'Start a timed exhaust call on all zones',72,40); label(cx,cy+39,'Exhaust call','lbl','middle'); stext('exh',cx,cy+53)}
+function ctlDcv(cx,cy){lamp('dcv',cx,cy,'Ventilate\nMANUAL',()=>dur('vent'),'Start a timed ventilation call',76,40); label(cx,cy+39,'DCV (input 10)','lbl','middle'); stext('dcv',cx,cy+53)}
+function ctlMin(cx,cy){
+  lamp('minv',cx,cy,'Ventilate\nAUTO',()=>openMin(),'Automatic minimum ventilation: settings and ASHRAE 62.2 calculator',76,40); label(cx,cy+39,'Min vent timer','lbl','middle');
+  // MIN breakdown: bar = this hour's minimum; rows = where this hour's ERV runtime came from
+  MVB={x:cx-56,y:cy+59,w:112};
+  el('rect',{x:MVB.x,y:MVB.y,width:MVB.w,height:7,rx:2,fill:'var(--lampBg)',stroke:'var(--lampEdge)'},L.icon);
+  MVS={exh:el('rect',{y:MVB.y,height:7,fill:'var(--cExh)',width:0},L.icon),vent:el('rect',{y:MVB.y,height:7,fill:'var(--cVent)',width:0},L.icon),
+    timer:el('rect',{y:MVB.y,height:7,fill:'var(--cTimer)',width:0},L.icon),other:el('rect',{y:MVB.y,height:7,fill:'var(--other)',width:0},L.icon)};
+  MVH=label(cx,cy+53,'','st','middle');
+  MVR={};
+  [['exh','Exhaust','var(--cExh)'],['vent','Ventilate','var(--cVent)'],['timer','Auto timer','var(--cTimer)'],['other','Other','var(--other)'],['need','Still needed',null]].forEach(([k,n,c],i)=>{
+    const y=cy+79+i*13;
+    const sw=c?el('rect',{x:MVB.x,y:y-8,width:8,height:8,rx:1.5,fill:c},L.icon):null;
+    const a=label(c?MVB.x+12:MVB.x,y,n,'st','start'), b=label(MVB.x+MVB.w,y,'','st','end');
+    if(!c){a.style.fill='var(--strong)';b.style.fill='var(--strong)';b.style.fontWeight='600'}
+    MVR[k]={a,b,y,sw};
+  });
+  MVP=el('text',{x:MVB.x,y:0,class:'pend','text-anchor':'start'},L.text);
+}
+function seqLamp(x,y,textAbove){
+  info(lamp('seq',x,y,'SEQ'),{x:-21,y:-20,w:42,h:40},INFO.seq);
+  if(textAbove){label(x,y-50,'Damper sequencer','lbl','middle');stext('seq',x,y-37)}
+  else{label(x,y+34,'Damper sequencer','lbl','middle');stext('seq',x,y+48)}
+}
+function rhLamp(x,y){lamp('rh',x,y,'RH'); label(x+22,y-4,'Dining RH (in 11)','lbl','start'); stext('rh',x+22,y+12,'start'); cable('crh',[[x,y+15],[x,y+30]])}
+// filters: drawn across the duct; label = media part number (link to filter page) + life remaining
+function filter(id,x,y,vertical,lx,ly,anchor){
+  const g=el('g',{transform:`translate(${x},${y})${vertical?'':' rotate(90)'}`},L.icon);
+  el('rect',{x:-13,y:-6,width:26,height:12,rx:2,fill:'var(--filBg)',stroke:'var(--filEdge)','stroke-width':1.5},g);
+  const z=el('path',{d:'M-11,-4 L-7,4 L-3,-4 L1,4 L5,-4 L9,4',fill:'none',stroke:'var(--filMedia)','stroke-width':1.3},g);
+  const dx=anchor==='end'?-7:anchor==='start'?7:0;
+  const t=btnLink(lx+dx,ly,'','filters.html?id='+id,anchor,'12.5px'); info(t.t.parentNode,null,TIPS[id]);
+  const life=el('text',{x:lx,y:ly+18,class:'st','text-anchor':anchor},L.text);
+  FIL[id]={t,life,z};
+}
+
+// --- WIDE: zones left, ERV middle, supply trunk across the top right with the dehumidifier under it ---
+function drawWide(){
+  X={name:24,ctl:222,bus:285,zrt:372,trunk:470}; rowY=i=>125+i*80; ALLY=620;
+  const JY=325, T=125;   // JY: zone trunk into the ERV; T: house supply trunk
+  drawZones(78);
+  duct('trU',[[X.trunk,rowY(0)],[X.trunk,JY]],'ex','square');
+  duct('trL',[[X.trunk,rowY(NZ-1)],[X.trunk,JY]],'ex','square');
+  duct('trM',[[X.trunk,JY],[620,JY]],'ex');
+  hoods(680,800,40);
+  duct('oa',[[680,66],[680,230]],'oa'); duct('ea',[[800,230],[800,66]],'ex');
+  ervBox(620,230);
+  // ERV supply -> tee; up to ERV S/A and the house supply trunk (level with zone 1's branch); down through the mix damper.
+  // The return plenum sits low, clear of the DCV labels.
+  duct('ervOut',[[860,280],[950,280]],'oa');
+  duct('sa',[[950,280],[950,T],[1380,T]],'oa');
+  duct('sup',[[1380,T],[1440,T]],'su'); label(1440,T-18,'Supply to house','lbl','end');
+  info(damper('esa',1040,T,true),{r:19},INFO.esa); label(1040,T-44,'ERV S/A','lbl','middle'); stext('esa',1040,T-30);
+  duct('mx',[[950,280],[950,530]],'oa');
+  info(damper('mix',950,305,false),{r:19},INFO.mix); label(974,291,'ERV/Dehum mix','lbl','start'); stext('mix',974,309,'start');
+  plenum(950,570);
+  duct('ret',[[1440,705],[950,705],[950,610]],'re'); label(1440,687,'Return from house','lbl','end');
+  duct('dthru',[[1000,570],[1020,570]],'re');
+  dehumBox(1020,405);
+  duct('dsa',[[1300,495],[1380,495],[1380,T]],'su');
+  info(damper('dsaD',1340,495,true),{r:19},INFO.dsa); label(1308,527,'Dehum S/A','lbl','start'); stext('dsaD',1308,541,'start');
+  // ERV controls: equal-height buttons; label under each, status lines under the label
+  ctlExh(562,440); ctlMin(700,440); ctlDcv(855,440);
+  cable('cexh',[[562,420],[562,392],[650,392],[650,360]]); cable('cminv',[[700,420],[700,360]]); cable('cdcv',[[845,420],[845,360]]);
+  cable('cexhIn',[[X.bus,ALLY],[X.bus,690],[490,690],[490,440],[526,440]]);
+  seqLamp(1200,295,false);
+  cable('cesa',[[1200,280],[1200,190],[1040,190],[1040,T+14]]);
+  cable('cmix',[[1184,295],[964,295]]);
+  cable('cdsa',[[1216,295],[1340,295],[1340,481]]);
+  rhLamp(1090,375);
+  CL={trM:label(585,JY-14,'','cfm','middle'),oa:label(690,150,'','cfm','start'),sup:label(1410,T+26,'','cfm','middle'),
+    ret:label(1250,691,'','cfm','middle'),mx:label(964,425,'','cfm','start'),sa:label(1150,T-14,'','cfm','middle'),dsa:label(1388,315,'','cfm','start')};
+  WARN=label(620,218,'','warn','start');
+  filter('oa',680,128,true,662,122,'end');
+  filter('ea',545,JY,false,545,356,'middle');
+  filter('dh',950,640,true,968,660,'start');
+}
+
+// --- TALL: one column, in the order the air moves ---
+function drawTall(){
+  X={name:14,ctl:212,bus:275,zrt:362,trunk:452}; rowY=i=>75+i*80; ALLY=560;
+  const K=X.trunk, T=1250;   // K: right-edge trunk; T: ERV supply tee
+  drawZones(30);
+  // zone trunk runs down the right edge into the side of the ERV
+  duct('trU',[[K,rowY(0)],[K,275]],'ex','square');
+  duct('trL',[[K,275],[K,rowY(NZ-1)]],'ex');
+  duct('trM',[[K,rowY(NZ-1)],[K,700],[380,700],[380,760]],'ex');   // into the ERV top, so it can't be read as the supply duct below
+  hoods(220,340,640);
+  duct('oa',[[220,666],[220,760]],'oa'); duct('ea',[[340,760],[340,666]],'ex');
+  ervBox(160,760);
+  ctlExh(130,950); ctlDcv(345,950); ctlMin(245,1060);
+  cable('cexh',[[130,930],[130,910],[190,910],[190,890]]); cable('cminv',[[245,1040],[245,890]]); cable('cdcv',[[345,930],[345,890]]);
+  cable('cexhIn',[[X.bus,ALLY],[X.bus,618],[40,618],[40,950],[94,950]]);
+  // ERV supply down the right edge to the tee
+  duct('ervOut',[[400,830],[K,830],[K,T]],'oa');
+  duct('sa',[[K,T],[K,T+520]],'oa');
+  duct('sup',[[K,T+520],[K,T+600]],'su'); label(440,T+596,'Supply to house','lbl','end');
+  info(damper('esa',K,T+90,false),{r:19},INFO.esa); label(430,T+76,'ERV S/A','lbl','end'); stext('esa',430,T+110,'end');
+  duct('mx',[[K,T],[80,T],[80,T+250]],'oa');
+  info(damper('mix',80,T+90,false),{r:19},INFO.mix); label(104,T+76,'ERV/Dehum mix','lbl','start'); stext('mix',104,T+94,'start');
+  seqLamp(272,T+80,true);
+  cable('cmix',[[256,T+80],[94,T+80]]);
+  cable('cesa',[[288,T+80],[K-14,T+80]]);
+  cable('cdsa',[[272,T+95],[272,T+150],[432,T+150],[432,T+470],[414,T+470]]);
+  rhLamp(170,T+170);
+  plenum(80,T+290);
+  duct('dthru',[[130,T+290],[140,T+290]],'re');
+  dehumBox(140,T+200);
+  duct('dsa',[[400,T+400],[400,T+520],[K,T+520]],'su');
+  info(damper('dsaD',400,T+470,false),{r:19},INFO.dsa); label(380,T+466,'Dehum S/A','lbl','end'); stext('dsaD',380,T+484,'end');
+  duct('ret',[[80,T+600],[80,T+330]],'re'); label(94,T+596,'Return from house','lbl','start');
+  CL={trM:label(416,686,'','cfm','middle'),oa:label(232,740,'','cfm','start'),sup:label(440,T+560,'','cfm','end'),
+    ret:label(94,T+470,'','cfm','start'),mx:label(96,T+150,'','cfm','start'),sa:label(440,T+40,'','cfm','end'),dsa:label(392,T+512,'','cfm','end')};
+  WARN=label(14,T-18,'','warn','start');
+  filter('oa',220,700,true,202,694,'end');
+  filter('ea',K,560,true,432,554,'end');
+  filter('dh',80,T+520,true,98,T+514,'start');
+}
+drawLayout(innerWidth<760&&localStorage.getItem('iaq-layout')!=='desktop'||localStorage.getItem('iaq-layout')==='phone'?'tall':'wide');
+function paintFilters(F){
+  for(const id in FIL){const f=F&&F[id],E=FIL[id];if(!f){E.t.set('');E.life.textContent='';continue}
+    if(E.t.t.textContent!==f.media+' ›')E.t.set(f.media);
+    const d=Math.round(f.remaining);
+    E.life.textContent=d>=0?`Life remaining ${d} day${d===1?'':'s'}`:`Overdue ${-d} day${d===-1?'':'s'}`;
+    E.life.setAttribute('class',d<=0?'warn':d<=14?'pend':'st');
+    E.z.setAttribute('stroke',d<=0?'var(--warn)':d<=14?'var(--call)':'var(--filMedia)')}
+}
+
+// ---------- formatting ----------
+function fmt(ms){ms=Math.max(0,ms);let s=Math.floor(ms/1000);const d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;
+  const p=[];if(d)p.push(d+'d');if(d||h)p.push(h+'h');if(d||h||m)p.push(m+'m');p.push(s+'s');return p.join(' ')}
+function lines(o,now,onW,offW,upW,dnW,man,compact){
+  if(!o)return['',''];
+  const a=`${o.on?onW:offW} for ${o.est?'≥ ':''}${fmt(now-o.since)}`;
+  if(man)return compact?['Manually initiated demand',`${fmt(man.until-now)} left`]:[a,`Manually initiated demand, ${fmt(man.until-now)} left`];
+  const b=o.pending?`${o.pending.on?upW:dnW} in ${fmt(o.pending.at-now)}`:'';
+  return[a,b];
+}
+function setT(id,[a,b]){const t=TXT[id];if(!t)return;if(t.a.textContent!==a)t.a.textContent=a;if(t.b.textContent!==b)t.b.textContent=b}
+
+// ---------- airflow model ----------
+function flows(s){
+  const R=s.relays;
+  const E=R.erv.on?(TWO_SPEED&&!R.vent.on?CFM.high/2:CFM.high):0;
+  const w=[];let W=0;
+  for(let i=1;i<=NZ;i++){const x=R['zrt'+i].on?(i===6?CFM.wOpenShower:CFM.wOpen):CFM.wClosed;w.push(x);W+=x}
+  const z=w.map(x=>E*x/W); const upper=z.slice(0,3).reduce((a,b)=>a+b,0);
+  let sa=0,mx=0;
+  if(E){if(R.esa.on&&R.mix.on){sa=E/2;mx=E/2}else if(R.esa.on)sa=E;else if(R.mix.on)mx=E}
+  const D=(R.dehum.on||R.blower.on)?CFM.dehum:0;
+  const thru=D?(R.dsa.on?D:0):(mx&&R.dsa.on?mx:0);
+  const ret=D&&R.dsa.on?Math.max(0,D-mx):0;
+  const warn=[];
+  if(E&&!(sa+mx))warn.push('ERV running with both supply dampers closed');
+  if(D&&!R.dsa.on)warn.push('Dehum running with its supply damper closed');
+  return{z,upper,lower:E-upper,E,oa:sa+mx,ea:E,ervOut:sa+mx,sa,mx,thru,ret,dsa:thru,sup:sa+thru,warn};
+}
+
+// ---------- render ----------
+let state=null, offset=0, lastMsg=0, live=false;
+function paintLamp(id,on){const i=ICONS[id];i.r.setAttribute('fill',on?'var(--call)':'var(--lampBg)');i.r.setAttribute('stroke',on?'var(--callEdge)':'var(--lampEdge)');i.t.setAttribute('class','glyph'+(on?'':' off'))}
+function paintDamper(id,on){const i=ICONS[id],c=on?'var(--on)':'var(--off)';i.c.setAttribute('stroke',c);i.b.setAttribute('stroke',c);i.b.setAttribute('transform',`rotate(${i.base+(on?0:90)})`)}
+function paintFan(id,on){const i=ICONS[id];i.fan.querySelectorAll('path').forEach(p=>p.setAttribute('fill',on?'var(--on)':'var(--off)'));i.on=on}
+function paintBox(id,on){ICONS[id].r.setAttribute('stroke',on?'var(--on)':'var(--off)')}
+function paintComp(on){const i=ICONS.comp,c=on?'var(--on)':'var(--off)';i.c.setAttribute('stroke',c);i.orb.setAttribute('stroke',c);i.fixed.setAttribute('stroke',on?'var(--onDim)':'var(--off)');i.on=on}
+function paintCable(id,on){const c=CABLES[id];c.setAttribute('stroke',on?'var(--cableOn)':'var(--cable)');c.setAttribute('stroke-dasharray',on?'':'5 4')}
+const r1=v=>Math.round(v*10)/10;
+function render(){
+  if(!state){if(live)$('conn').textContent='WAITING FOR DATA';return}
+  const s=state, now=Date.now()-offset, I=s.inputs, R=s.relays, M=s.manual||{}, Lg=s.logic||{};
+  for(let n=1;n<=NZ;n++){
+    const call=I['z'+n].on||!!M['z'+n];
+    paintLamp('ctl'+n,call); paintCable('cz'+n,call||I.all.on||!!M.exh); paintDamper('zrt'+n,R['zrt'+n].on);
+    // highlight while the zone is exhausting: the call itself, plus the run-on after a short wall-control signal ends
+    hotDuct('z'+n,call||I.all.on||!!M.exh||(R['zrt'+n].on&&!!(Lg.exhaust&&Lg.exhaust.on)));
+    setT('ctl'+n,lines(I['z'+n],now,'Calling','Idle','Calling','Clearing',M['z'+n]));
+    setT('zrt'+n,lines(R['zrt'+n],now,'Open','Closed','Opening','Closing'));
+  }
+  {let top=0;for(let n=1;n<=NZ;n++)if(I['z'+n].on||M['z'+n]){top=n;break}
+   if(I.all.on||M.exh)top=1;
+   if(top){BUS.setAttribute('d',dOf([[X.bus,ALLY],[X.bus,rowY(top-1)]]));BUS.setAttribute('visibility','visible')}else BUS.setAttribute('visibility','hidden')}
+  paintLamp('ctlAll',I.all.on); paintCable('call',I.all.on); setT('ctlAll',lines(I.all,now,'Calling','Idle','',''));
+  paintLamp('exh',Lg.exhaust.on); paintCable('cexh',Lg.exhaust.on); paintCable('cexhIn',Lg.exhaust.on);
+  setT('exh',lines(Lg.exhaust,now,'Calling','Idle','','',M.exh,true));
+  paintLamp('minv',I.minvent.on); paintCable('cminv',I.minvent.on); paintMin(s,I.minvent.on);
+  const dcv=Lg.dcv||I.dcv;
+  paintLamp('dcv',dcv.on); paintCable('cdcv',dcv.on); setT('dcv',lines(dcv,now,'Calling','Idle','','',M.vent,true));
+  paintLamp('rh',I.dehum.on); paintCable('crh',I.dehum.on); setT('rh',lines(I.dehum,now,'Calling','Idle','',''));
+  paintLamp('hi',R.vent.on);
+  paintBox('erv',R.erv.on); paintFan('ervFan',R.erv.on);
+  setT('erv',lines(R.erv,now,'Running'+(R.erv.on&&R.vent.on?' (high)':''),'Stopped','Starting','Stopping',M.vent));
+  const dOn=R.dehum.on||R.blower.on;
+  paintBox('dehum',dOn); paintFan('dhFan',dOn); paintComp(R.dehum.on);
+  const lc=lines(R.dehum,now,'Running','Stopped','Starting','Stopping',M.comp); const asc=s.calls&&s.calls.asc&&s.calls.asc.until>now?s.calls.asc:null;
+  setT('comp',['Compressor: '+lc[0]+(lc[1]?' · '+lc[1]:'')+(asc?(asc.hold==='off'?' · restart in ':' · minimum run, ')+fmt(asc.until-now)+(asc.hold==='off'?' (anti-short-cycle)':' left'):''),'']);
+  const lb=lines(R.blower,now,'Running','Stopped','Starting','Stopping',M.blower); setT('blower',['Blower only: '+lb[0]+(lb[1]?' · '+lb[1]:''),'']);
+  paintDamper('esa',R.esa.on); setT('esa',lines(R.esa,now,'Open','Closed','Opening','Closing')); paintCable('cesa',R.esa.on);
+  paintDamper('mix',R.mix.on); setT('mix',lines(R.mix,now,'Open','Closed','Opening','Closing')); paintCable('cmix',R.mix.on);
+  paintDamper('dsaD',R.dsa.on); setT('dsaD',lines(R.dsa,now,'Open','Closed','Opening','Closing')); paintCable('cdsa',R.dsa.on);
+  const lock=s.lockoutUntil>now;
+  paintLamp('seq',lock);
+  setT('seq',[`Mode ${s.mode.name} for ${s.mode.est?'≥ ':''}${fmt(now-s.mode.since)}`,lock?`Repositioning, ${fmt(s.lockoutUntil-now)} left`:'']);
+  $('mode').textContent='Mode: '+s.mode.name;
+  // readouts
+  const se=s.sensors, set=s.settings, fresh=se&&now-se.ts<600000, C=s.calls||{};
+  const show=(id,val,unit,cfg,call)=>{
+    const R2=RD[id];
+    R2.v.textContent=fresh&&typeof val==='number'?r1(val)+unit:'—';
+    R2.v.setAttribute('class','rd'+(fresh&&cfg&&cfg.on&&val>cfg.sp?' hi':''));
+    R2.s.textContent=cfg?(cfg.on?`▲▼ ${cfg.sp}${unit}${call?'  calling':''}`:`▲▼ ${cfg.sp}${unit} off`):'';
+    R2.s.setAttribute('class','sp'+(cfg&&cfg.on?'':' off'));
+  };
+  if(set){show('rh',se&&se.rh,'%',set.rh,C.rh);show('dp',se&&se.dp,'°F',set.dp,C.dp);
+    RD.sp.v.textContent=fresh&&typeof se.spread==='number'?r1(se.spread)+'°F':'—';
+    RD.sp.v.setAttribute('class','rd'+(fresh&&set.mix.on&&se.spread>=set.mix.start?' hi':''));
+    RD.sp.s.textContent=`Mix ${set.mix.on?'on':'off'} ≥${set.mix.start}°F${C.mix?'  mixing':''}`; RD.sp.s.setAttribute('class','sp'+(set.mix.on?'':' off'));}
+  SRC.textContent=fresh?`ecobee avg of ${(se.rooms||[]).length} rooms · ${fmt(now-se.ts)} ago`:(se?`ecobee data stale (${fmt(now-se.ts)})`:'No ecobee data yet');
+  SRC.setAttribute('class',fresh?'st':'warn'); SRC2.textContent=fresh?'':'Humidistat + manual calls only';
+  // airflow
+  const f=flows(s);
+  f.z.forEach((v,i)=>{DUCTS['z'+(i+1)].cfm=v;ZCFM[i].textContent=v?'~'+Math.round(v)+' CFM':''});
+  DUCTS.trU.cfm=f.upper;DUCTS.trL.cfm=f.lower;DUCTS.trM.cfm=f.E;DUCTS.ea.cfm=f.ea;DUCTS.oa.cfm=f.oa;
+  DUCTS.ervOut.cfm=f.ervOut;DUCTS.sa.cfm=f.sa;DUCTS.mx.cfm=f.mx;DUCTS.ret.cfm=f.ret;DUCTS.dthru.cfm=f.thru;DUCTS.dsa.cfm=f.dsa;DUCTS.sup.cfm=f.sup;
+  const c=v=>v?'~'+Math.round(v)+' CFM':'';
+  CL.trM.textContent=c(f.E);CL.oa.textContent=c(f.oa);CL.sup.textContent=c(f.sup);CL.ret.textContent=c(f.ret);CL.mx.textContent=c(f.mx);CL.sa.textContent=c(f.sa);CL.dsa.textContent=c(f.dsa);
+  WARN.textContent=f.warn.join(' | ');
+  paintFilters(s.filters);
+  const st=$('conn');
+  if(live){const stale=Date.now()-lastMsg>10000;st.className=stale?'stale':'live';st.textContent=stale?'NO DATA '+fmt(Date.now()-lastMsg):'LIVE'}
+  $('clock').textContent=new Date().toLocaleString();
+  refreshDialogs(now);
+}
+// MIN bar: full length = minimum minutes; segments = this period's ERV runtime by cause
+function paintMin(s,running){
+  const tot=s.minVentMin, sp=s.ventSplit, acc=s.ventAccum, per=s.ventPeriod;
+  const rows=['exh','vent','timer','other','need'];
+  if(typeof tot!=='number'||!sp||typeof acc!=='number'||typeof per!=='number'){MVH.textContent='';rows.forEach(k=>MVR[k].b.textContent='');MVP.textContent='';return}
+  // match the Pi's own count: runtime the tracker didn't see (e.g. before a restart) goes to Other; if it saw more, scale down
+  const sum=sp.exh+sp.vent+sp.timer+sp.other, k=sum>acc?acc/sum:1;
+  const sec={exh:sp.exh*k,vent:sp.vent*k,timer:sp.timer*k,other:sp.other*k+Math.max(0,acc-sum)}, full=tot*60;
+  let x=MVB.x;
+  for(const c of['exh','vent','timer','other']){const w=Math.min(MVB.w*sec[c]/full,MVB.x+MVB.w-x);MVS[c].setAttribute('x',x);MVS[c].setAttribute('width',Math.max(0,w));x+=Math.max(0,w)}
+  const m=v=>{const r=Math.round(v/60);return r+' min'};
+  MVH.textContent=`This hour: ${Math.round(acc/60)} of ${tot} min`;
+  for(const c of['exh','vent','timer','other'])MVR[c].b.textContent=m(sec[c]);
+  const showOther=sec.other>=30;
+  MVR.other.a.style.display=MVR.other.b.style.display=MVR.other.sw.style.display=showOther?'':'none';
+  const short=Math.max(0,full-acc);
+  const needY=showOther?MVR.other.y+13:MVR.other.y;
+  MVR.need.a.setAttribute('y',needY);MVR.need.b.setAttribute('y',needY);MVR.need.b.textContent=m(short);
+  let line,cls='pend';
+  if(running)line=`Auto timer running, ${fmt(per*1000)} left`;
+  else if(short<=0){line=`Minimum met ✓  resets in ${fmt(per*1000)}`;cls='mvl'}
+  else line=`Auto timer starts in ${fmt(Math.max(0,per-short)*1000)}`;
+  MVP.setAttribute('y',needY+13);
+  if(MVP.textContent!==line)MVP.textContent=line;
+  MVP.setAttribute('class',cls);MVP.style.fill=cls==='mvl'?'var(--cTimer)':'';
+}
+// dot speed (px/s) vs CFM: steep at low flow, flattens above ~150 CFM. 26->28, 50->72, 180->138, 400->140
+const speed=c=>140*(1-Math.exp(-Math.pow(c/60,1.8)));
+let tPrev=performance.now();
+function animate(t){
+  const dt=Math.min(0.1,(t-tPrev)/1000);tPrev=t;
+  for(const id in DUCTS){const D=DUCTS[id];
+    if(!D.cfm){if(D.vis){D.blobs.forEach(b=>b.setAttribute('visibility','hidden'));D.vis=false}continue}
+    D.phase=(D.phase+speed(D.cfm)*dt)%34; D.vis=true;
+    for(let i=0;i<D.blobs.length;i++){const d=D.phase+i*34;const b=D.blobs[i];
+      if(d>D.len){b.setAttribute('visibility','hidden');continue}
+      const p=D.p.getPointAtLength(d);b.setAttribute('cx',p.x);b.setAttribute('cy',p.y);b.setAttribute('visibility','visible')}
+  }
+  {const i=ICONS.comp;if(i.on)i.ph=(i.ph+2*Math.PI*dt*1.1)%(2*Math.PI);const e=1.7;i.orb.setAttribute('transform',`translate(${(e*Math.cos(i.ph)).toFixed(2)},${(e*Math.sin(i.ph)).toFixed(2)})`)}
+  for(const id of['ervFan','dhFan']){const i=ICONS[id];if(i.on)i.ang=(i.ang+360*dt*1.2)%360;i.fan.setAttribute('transform',`translate(${i.fx},${i.fy}) rotate(${i.ang})`)}
+  requestAnimationFrame(animate);
+}
+
+// ---------- commands + dialogs ----------
+const NAMES={exh:'Exhaust, all zones',vent:'Ventilate',comp:'Dehumidifier compressor',blower:'Dehumidifier blower only'};
+ZONES.forEach((z,i)=>NAMES['z'+(i+1)]=`Zone ${i+1} · ${z}`);
+const SUBS={exh:'Opens all zone dampers and runs the ERV on high speed for the chosen time.',
+  vent:'Runs the ERV on a ventilation call (high speed) for the chosen time.',
+  comp:'Runs the dehumidifier compressor (and its blower) for the chosen time.',
+  blower:'Runs the dehumidifier blower only, no compressor, to mix house air for the chosen time.'};
+ZONES.forEach((z,i)=>SUBS['z'+(i+1)]=`Opens the ${z.toLowerCase()} damper and runs the ERV for the chosen time.`);
+// settings and min vent work before the control update; manual demands need the arbiter
+function send(p){
+  if(live&&window.uibuilder){
+    if((p.cmd==='manual'||p.cmd==='cancel')&&!(state&&state.arbiter)){toast('Manual controls are not switched on yet (control update pending)');return false}
+    uibuilder.send({topic:'iaq/cmd',payload:p});
+  } else simCmd(p);
+  return true;
+}
+function toast(s){const t=$('toast');t.textContent=s;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3500)}
+function manOf(k){const m=state&&state.manual&&state.manual[k];return m&&m.until>Date.now()-offset?m:null}
+
+// ---- validation: inputs carry data-min / data-max / data-int / data-step / data-name
+function fieldErr(i){
+  if(i.disabled||i.closest('.dis')||i.closest('[hidden]')||!i.offsetParent)return null;
+  const v=i.value.trim(), n=i.dataset.name, lo=+i.dataset.min, hi=+i.dataset.max, step=i.dataset.step;
+  const range=`${lo}–${hi}`+(i.dataset.int?' (whole numbers)':step?` (steps of ${step})`:'');
+  if(v==='')return `${n}: enter a value, ${range}.`;
+  const x=+v;
+  if(!isFinite(x))return `${n}: "${v}" is not a number. Valid: ${range}.`;
+  if(i.dataset.int&&!Number.isInteger(x))return `${n}: whole numbers only, ${lo}–${hi}.`;
+  if(x<lo||x>hi)return `${n}: ${x} is out of range. Valid: ${range}.`;
+  if(step&&Math.abs(Math.round(x/step)*step-x)>1e-9)return `${n}: use steps of ${step}, ${range}.`;
+  return null;
+}
+function validate(dlg,extra){
+  const errs=[];
+  dlg.querySelectorAll('input[type=number]').forEach(i=>{const e=fieldErr(i);i.classList.toggle('bad',!!e);if(e)errs.push(e)});
+  if(extra)for(const[ids,msg]of extra()){errs.push(msg);ids.forEach(id=>$(id).classList.add('bad'))}
+  return errs;
+}
+function showErr(box,errs){box.innerHTML=errs.map(e=>'• '+e).join('<br>');box.style.display=errs.length?'block':'none'}
+const num=id=>+$(id).value;
+// steppers: clamp to range, round to step, revalidate
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{
+  const[id,d]=b.dataset.s.split(':');const i=$(id),lo=+i.dataset.min,hi=+i.dataset.max;
+  let v=(+i.value||0)+(+d);v=Math.min(hi,Math.max(lo,Math.round(v/Math.abs(d))*Math.abs(d)));i.value=r1(v);
+  i.dispatchEvent(new Event('input',{bubbles:true}));
+});
+
+// ---- duration dialog (every manual demand)
+const DUR=[[5,'5 min'],[15,'15 min'],[30,'30 min'],[60,'1 h'],[120,'2 h'],[240,'4 h'],[480,'8 h'],[720,'12 h'],[1440,'24 h']];
+let dTarget=null;
+function dur(k){
+  dTarget=k; $('dDurT').textContent=NAMES[k]; $('dDurS').textContent=SUBS[k]+' Wired calls are not affected.';
+  const g=$('dDurG');g.innerHTML='';
+  for(const[m,l]of DUR){const b=document.createElement('button');b.textContent=l;b.onclick=()=>startDur(m);g.appendChild(b)}
+  $('dDurH').value=0;$('dDurMin').value=45;showErr($('dDurE'),[]);$('dDur').querySelectorAll('input').forEach(i=>i.classList.remove('bad'));
+  $('dDur').showModal(); refreshDialogs(Date.now()-offset);
+}
+function startDur(m){$('dDur').close();if(send({cmd:'manual',target:dTarget,minutes:m}))toast(`${NAMES[dTarget]}: ${m>=60?r1(m/60)+' h':m+' min'} manual demand started`)}
+const durExtra=()=>{const m=num('dDurH')*60+num('dDurMin');return m>=1&&m<=1440?[]:[[['dDurH','dDurMin'],`Total time must be 1 minute to 24 hours (you entered ${m} min).`]]};
+$('dDur').addEventListener('input',()=>showErr($('dDurE'),validate($('dDur'),durExtra)));
+$('dDurGo').onclick=()=>{const e=validate($('dDur'),durExtra);showErr($('dDurE'),e);if(!e.length)startDur(num('dDurH')*60+num('dDurMin'))};
+$('dDurX').onclick=()=>{send({cmd:'cancel',target:dTarget});$('dDur').close();toast(NAMES[dTarget]+': manual demand cancelled')};
+$('dDurC').onclick=()=>$('dDur').close();
+function refreshDialogs(now){
+  if($('dDur').open){const m=manOf(dTarget);$('dDurM').textContent=m?`Manually initiated demand, ${fmt(m.until-now)} left. Picking a time restarts it.`:'';$('dDurX').style.display=m?'':'none'}
+}
+
+// ---- dehumidification settings
+function openSettings(){
+  if(!state||!state.settings){toast('Settings not loaded yet');return}
+  const S=state.settings;
+  $('rhOn').checked=S.rh.on;$('rhSp').value=S.rh.sp;$('rhDb').value=S.rh.db;
+  $('dpOn').checked=S.dp.on;$('dpSp').value=S.dp.sp;$('dpDb').value=S.dp.db;
+  $('mixOn').checked=S.mix.on;$('mixStart').value=S.mix.start;$('mixStop').value=S.mix.stop;$('mixRun').value=S.mix.minRun;$('mixWait').value=S.mix.afterComp;
+  const se=state.sensors;$('dSetS').textContent=se?`Now: ${r1(se.t)}°F, RH ${r1(se.rh)}%, DP ${r1(se.dp)}°F, spread ${se.spread==null?'—':r1(se.spread)+'°F'}`:'No ecobee data yet';
+  setChk.pending=null; $('dSetOk').textContent='Save'; setChk(); $('dSet').showModal();
+}
+// hard errors block Save; soft warnings ask for confirmation (Save becomes "Save anyway")
+const setExtra=()=>{const x=[];
+  if(num('mixStop')>=num('mixStart'))x.push([['mixStart','mixStop'],`Mixing stop (${num('mixStop')}°F) must be below start (${num('mixStart')}°F), or mixing would never stop.`]);
+  if(num('rhSp')-num('rhDb')<25)x.push([['rhSp','rhDb'],`RH setpoint minus deadband is ${num('rhSp')-num('rhDb')}%. It must stay at 25% or above.`]);
+  return x};
+function setSoft(){const w=[],se=state&&state.sensors;
+  if($('rhOn').checked&&num('rhSp')<40)w.push(`RH setpoint ${num('rhSp')}% is very dry for a house; the dehumidifier may run almost nonstop.`);
+  if($('dpOn').checked&&num('dpSp')<45)w.push(`DP setpoint ${num('dpSp')}°F is very low; the dehumidifier may run almost nonstop.`);
+  if($('dpOn').checked&&se&&num('dpSp')>=se.t)w.push(`DP setpoint ${num('dpSp')}°F is at or above the house temperature (${r1(se.t)}°F), so it can never call. Did you mean a lower number?`);
+  if($('mixOn').checked&&num('mixWait')<5)w.push(`Waiting only ${num('mixWait')} min after the compressor can blow water off the wet coil back into the house.`);
+  return w}
+function setChk(){
+  const e=validate($('dSet'),setExtra);showErr($('dSetE'),e);bothNote();
+  const ok=!e.length;$('dSetOk').disabled=!ok;
+  if(setChk.pending&&JSON.stringify(setSoft())!==setChk.pending){setChk.pending=null;$('dSetOk').textContent='Save';$('dSetW')&&$('dSetW').remove()}
+  return ok;
+}
+function bothNote(){const on=$('rhOn').checked&&$('dpOn').checked;$('bothNote').style.display=on?'block':'none';
+  if(on)$('bothEq').textContent=`Starts when RH > ${$('rhSp').value}% or DP > ${$('dpSp').value}°F. Stops when RH ≤ ${r1(num('rhSp')-num('rhDb'))}% and DP ≤ ${r1(num('dpSp')-num('dpDb'))}°F.`}
+$('dSet').addEventListener('input',setChk);$('dSet').addEventListener('change',setChk);
+$('dSetC').onclick=()=>$('dSet').close();
+$('dSetOk').onclick=()=>{
+  if(!setChk())return;
+  const w=setSoft();
+  if(w.length&&setChk.pending!==JSON.stringify(w)){setChk.pending=JSON.stringify(w);
+    let n=$('dSetW');if(!n){n=document.createElement('div');n.id='dSetW';n.className='err';n.style.cssText='display:block;border-color:var(--call);background:var(--note);color:var(--pend)';$('dSetE').after(n)}
+    n.innerHTML='<b>Please confirm:</b><br>'+w.map(x=>'• '+x).join('<br>');$('dSetOk').textContent='Save anyway';return}
+  const ok=send({cmd:'settings',rh:{on:$('rhOn').checked,sp:num('rhSp'),db:num('rhDb')},dp:{on:$('dpOn').checked,sp:num('dpSp'),db:num('dpDb')},
+    mix:{on:$('mixOn').checked,start:num('mixStart'),stop:num('mixStop'),minRun:num('mixRun'),afterComp:num('mixWait')}});
+  $('dSetW')&&$('dSetW').remove(); $('dSet').close(); if(ok)toast('Settings saved');
+};
+
+// ---- minimum ventilation (ASHRAE 62.2-2025; formula unchanged since 2013)
+function mvCalc(){
+  const A=num('mvFloor'),N=num('mvBr'),E=num('mvErv'),bd=$('mvBd').checked;
+  const qtot0=0.03*A+7.5*(N+1), fc=fcCalc(A), qtot=fc.applies?qtot0*0.8:qtot0;
+  const qinf=bd?0.052*num('mvQ50')*num('mvWsf')*Math.pow(num('mvH')/8.2,0.4):0;
+  const qfan=Math.max(0,qtot-(bd?qinf*num('mvAext'):0));
+  const raw=Math.ceil(60*qfan/E);
+  return{qtot0,qtot,fc,qinf,qfan,E,minutes:Math.min(60,Math.max(1,raw)),over:qfan>E};
+}
+// filtration credit (same math as the Pi): PRF = 1 + 8.8 x 0.85 x recirc CFM x runtime / floor area
+function fcIds(){return $('fcTons').checked?['fcT','fcCpt','fcRun']:['fcCfm','fcRun']}
+function fcCalc(A){
+  if(!$('fcOn').checked)return{on:false,applies:false};
+  const ok=fcIds().every(id=>$(id).value.trim()!==''&&!fieldErr($(id)));
+  if(!ok||!(A>0))return{on:true,ok:false,applies:false};
+  const recirc=$('fcTons').checked?num('fcT')*num('fcCpt'):num('fcCfm');
+  const fadr=0.85*recirc*num('fcRun')/100/A, prf=1+8.8*fadr;
+  const needPct=Math.ceil(100*(1.1/8.8)*A/(0.85*recirc));
+  return{on:true,ok:true,recirc,fadr,prf,needPct,merv:$('fcMerv').checked,cov:$('fcCov').checked,applies:$('fcMerv').checked&&$('fcCov').checked&&prf>=2.1};
+}
+function openMin(){
+  if(!state){toast('No data yet');return}
+  const m=(state.settings&&state.settings.minvent)||{};
+  const set=(id,v)=>$(id).value=v==null?'':v;
+  // filtration credit; first-time defaults = Joel's AHUs (7.25 t installed, living room 1 t down -> 6.25 t, 350 CFM/ton, all MERV 13)
+  const f=m.fc||{};
+  $('fcOn').checked=!!f.on;$('fcTons').checked=f.mode!=='cfm';$('fcCfmR').checked=f.mode==='cfm';
+  set('fcT',f.tons!=null?f.tons:6.25);set('fcCpt',f.cfmPerTon!=null?f.cfmPerTon:350);set('fcCfm',f.cfm);set('fcRun',f.runtimePct);
+  $('fcMerv').checked=f.merv13!=null?!!f.merv13:true;$('fcCov').checked=!!f.coverage;
+  set('mvFloor',m.floor);set('mvBr',m.bedrooms);set('mvErv',m.ervCfm==null?180:m.ervCfm);
+  $('mvBd').checked=!!(m.bd&&m.bd.on);set('mvQ50',m.bd&&m.bd.cfm50);set('mvWsf',m.bd&&m.bd.wsf);set('mvH',m.bd&&m.bd.h);set('mvAext',m.bd&&m.bd.aext!=null?m.bd.aext:1);
+  $('mvUse').checked=!!m.useCalc;$('mvOvRad').checked=!m.useCalc;set('mvOv',m.override!=null?m.override:(state.minVentMin||15));
+  const cur=state.minVentMin;
+  $('mvNow').innerHTML=`Current minimum: <b>${cur==null?'—':cur+' min'}</b> of ERV runtime per 60 minutes${m.useCalc?' (ASHRAE 62.2-2025 calculated)':m.override!=null?' (override)':' (start-up default)'}.`;
+  mvChk(); $('dMin').showModal();
+}
+function mvChk(){
+  const bd=$('mvBd').checked,use=$('mvUse').checked;
+  $('mvBdF').hidden=!bd;
+  const fcOn=$('fcOn').checked;$('fcF').hidden=!fcOn;$('fcTonsR').style.display=$('fcTons').checked?'':'none';$('fcCfmRow').style.display=$('fcTons').checked?'none':'';
+  $('mvOvR').classList.toggle('dis',use);$('mvOv').disabled=use;
+  // calc fields are required only when the calculated value is used
+  const calcIds=['mvFloor','mvBr','mvErv','mvQ50','mvWsf','mvH','mvAext','fcT','fcCpt','fcCfm','fcRun'];
+  calcIds.forEach(id=>$(id).dataset.opt=use?'':'1');
+  const errs=[];
+  $('dMin').querySelectorAll('input[type=number]').forEach(i=>{
+    let e=fieldErr(i); if(e&&i.dataset.opt&&i.value.trim()==='')e=null;
+    i.classList.toggle('bad',!!e); if(e)errs.push(e)});
+  const calcOk=['mvFloor','mvBr','mvErv'].concat(bd?['mvQ50','mvWsf','mvH','mvAext']:[]).concat(fcOn?fcIds():[]).every(id=>$(id).value.trim()!==''&&!fieldErr($(id)));
+  $('mvUseL').textContent=calcOk?`Use ${mvCalc().minutes}m/hr ASHRAE 62.2-2025 calculated value`:'Use ASHRAE 62.2-2025 calculated value';
+  if(calcOk){const c=mvCalc();
+    const F=c.fc;
+    $('fcRes').innerHTML=!F.on?'':!F.ok?'':`Filtered recirculation ${Math.round(F.recirc)} CFM × ${num('fcRun')}% → particle reduction factor <b>${r1(F.prf)}</b> (needs 2.1; reached at ≥ ${F.needPct}% fan runtime)`+
+      (F.applies?' → <b style="color:var(--on)">credit applies</b>':` → <b style="color:var(--call)">no credit</b>: ${[!F.merv&&'filters not MERV 13+',!F.cov&&'not every bedroom and living area served',F.prf<2.1&&'fan runtime too low'].filter(Boolean).join(', ')}`);
+    $('mvRes').innerHTML=`Total required: 0.03 × ${num('mvFloor')} ft² + 7.5 × (${num('mvBr')} + 1) = <b>${r1(c.qtot0)} CFM</b>`+(F.applies?` − 20% filtration credit = <b>${r1(c.qtot)} CFM</b>`:'')+
+      (bd?`<br>Infiltration credit: 0.052 × ${num('mvQ50')} × ${num('mvWsf')} × (${num('mvH')}/8.2)<sup>0.4</sup> = ${r1(c.qinf)} CFM × Aext ${num('mvAext')}`:'')+
+      `<br>ERV must supply <b>${r1(c.qfan)} CFM</b> continuous → ${r1(c.qfan)} ÷ ${c.E} × 60 = <b>${c.minutes} min per hour</b>`;
+    $('mvWarn').style.display=c.over?'block':'none';
+    $('mvWarn').innerHTML=c.over?`<b>Ventilation requirement exceeds ERV capacity.</b> ${r1(c.qfan)} CFM continuous is more than the ERV's ${c.E} CFM, so the minimum is set to 60 min (the ERV runs all the time) and the house is still under-ventilated by ${r1(c.qfan-c.E)} CFM.`:'';
+  } else {$('mvRes').innerHTML='<span class="hint">Fill in the fields above to calculate.</span>';$('mvWarn').style.display='none'}
+  if(use&&!calcOk&&!errs.length)errs.push('Fill in the calculation fields, or choose Override and enter a value.');
+  showErr($('mvE'),errs); $('dMinOk').disabled=!!errs.length;
+  return !errs.length;
+}
+$('dMin').addEventListener('input',mvChk);$('dMin').addEventListener('change',mvChk);
+$('dMinC').onclick=()=>$('dMin').close();
+$('dMinOk').onclick=()=>{
+  if(!mvChk())return;
+  const v=id=>$(id).value.trim()===''?null:num(id);
+  const p={cmd:'minvent',useCalc:$('mvUse').checked,override:v('mvOv'),floor:v('mvFloor'),bedrooms:v('mvBr'),ervCfm:v('mvErv'),
+    bd:{on:$('mvBd').checked,cfm50:v('mvQ50'),wsf:v('mvWsf'),h:v('mvH'),aext:v('mvAext')},
+    fc:{on:$('fcOn').checked,mode:$('fcTons').checked?'tons':'cfm',tons:v('fcT'),cfmPerTon:v('fcCpt'),cfm:v('fcCfm'),runtimePct:v('fcRun'),merv13:$('fcMerv').checked,coverage:$('fcCov').checked}};
+  const mins=p.useCalc?mvCalc().minutes:p.override;
+  if(send(p))toast(`Minimum ventilation set to ${mins} min per hour`);
+  $('dMin').close();
+};
+
+// ---------- demo simulator (mirrors the Node-RED arbiter) ----------
+function mk(on,ago){return{on,since:Date.now()-ago,pending:null}}
+const SIM={vp:2400,acc:360,split:{exh:240,vent:120,timer:0,other:0},last:Date.now(),hold:{},holdAll:0,dcvT:0,dehT:0,compOffAt:0,compPrev:false,rh:false,dp:false,mix:false,mixOn:0,lockoutUntil:0,damperAt:0};
+function initSim(){
+  const D=3*86400e3+2*3600e3+49*60e3+23e3;
+  const s={minVentMin:15,inputs:{},relays:{},logic:{},manual:{},mode:{name:'Off',since:Date.now()-D},lockoutUntil:0,
+    settings:{rh:{on:true,sp:55,db:2},dp:{on:false,sp:55,db:1},mix:{on:false,start:4,stop:2,minRun:10,afterComp:15}},
+    sensors:{t:70.8,rh:52.8,dp:52.7,spread:8.1,rooms:['Kitchen and Dining','Rec Room','DS Guest Room','Master Bedroom'],ts:Date.now()},calls:{}};
+  s.filters={oa:{media:'Aprilaire 416',remaining:52},ea:{media:'Aprilaire 413',remaining:12},dh:{media:'Aprilaire 216',remaining:-3}};
+  for(let i=1;i<=NZ;i++){s.inputs['z'+i]=mk(false,i*3*3600e3+i*61e3);s.relays['zrt'+i]=mk(false,i*3*3600e3+i*61e3)}
+  for(const k of['all','dcv','dehum','minvent'])s.inputs[k]=mk(false,2*86400e3+5*3600e3+169e3);
+  for(const k of['dehum','blower','vent','erv','dsa','esa','mix'])s.relays[k]=mk(false,D);
+  for(const k of['exhaust','dcv','dehum','blower'])s.logic[k]=mk(false,D);
+  return s;
+}
+function setOn(o,on,now){if(o.on!==on){o.on=on;o.since=now}}
+function simCmd(c){const now=Date.now();const s=state;
+  if(c.cmd==='manual')s.manual[c.target]={until:now+c.minutes*60000,minutes:c.minutes};
+  else if(c.cmd==='cancel')delete s.manual[c.target];
+  else if(c.cmd==='settings')for(const g of['rh','dp','mix'])Object.assign(s.settings[g],c[g]);
+  else if(c.cmd==='minvent'){s.settings.minvent=JSON.parse(JSON.stringify(c));delete s.settings.minvent.cmd;s.minVentMin=c.useCalc?mvCalc().minutes:c.override}
+}
+function simTick(s){
+  const now=Date.now(), I=s.inputs, R=s.relays, M=s.manual, act=k=>M[k]&&M[k].until>now;
+  for(const k in M)if(!(M[k].until>now))delete M[k];
+  s.sensors.ts=now;
+  for(let i=1;i<=NZ;i++){if(I['z'+i].on)SIM.hold[i]=now+300e3}
+  if(I.all.on)SIM.holdAll=now+300e3;
+  let open=0;
+  for(let i=1;i<=NZ;i++){const r=R['zrt'+i];const hold=SIM.hold[i]>now||SIM.holdAll>now;const want=hold||act('z'+i)||act('exh');
+    setOn(r,want,now);if(want)open++;
+    const callNow=I['z'+i].on||I.all.on||act('z'+i)||act('exh');
+    r.pending=want&&!callNow?{on:false,at:Math.max(SIM.hold[i]||0,SIM.holdAll)}:null}
+  const exhaust=open>0, dcv=I.dcv.on||act('vent');
+  const se=s.sensors,set=s.settings,hy=(p,c,v)=>!c.on?false:v>c.sp?true:v<=c.sp-c.db?false:p;
+  SIM.rh=hy(SIM.rh,set.rh,se.rh);SIM.dp=hy(SIM.dp,set.dp,se.dp);
+  const wantC=I.dehum.on||act('comp')||SIM.rh||SIM.dp; let comp=wantC, asc=null;
+  if(wantC&&!SIM.compPrev&&SIM.compOffAt&&now-SIM.compOffAt<300e3){comp=false;asc={hold:'off',until:SIM.compOffAt+300e3}}
+  else if(!wantC&&SIM.compPrev&&now-(SIM.compOnAt||0)<300e3){comp=true;asc={hold:'on',until:SIM.compOnAt+300e3}}
+  if(!SIM.compPrev&&comp)SIM.compOnAt=now;
+  if(SIM.compPrev&&!comp)SIM.compOffAt=now;SIM.compPrev=comp;
+  const m=set.mix;if(!m.on)SIM.mix=false;else if(!SIM.mix){if(se.spread>=m.start&&!comp&&now-SIM.compOffAt>=m.afterComp*60000){SIM.mix=true;SIM.mixOn=now}}else if(se.spread<=m.stop&&now-SIM.mixOn>=m.minRun*60000)SIM.mix=false;
+  const blower=act('blower')||SIM.mix;
+  s.calls={rh:SIM.rh,dp:SIM.dp,mix:SIM.mix,fresh:true,asc};
+  setOn(s.logic.exhaust,exhaust,now);setOn(s.logic.dcv,dcv,now);setOn(s.logic.dehum,comp,now);setOn(s.logic.blower,blower,now);
+  const vent=dcv||I.minvent.on, dh=comp||blower;
+  const mode=!dh&&(exhaust||vent)?'ERV':dh&&(exhaust||vent)?'ERV-Dehum':dh?'Dehum':'Off';
+  if(mode!==s.mode.name){s.mode={name:mode,since:now};s.lockoutUntil=now+30e3;SIM.damperAt=now+3e3}
+  const T={ERV:[0,1,0],'ERV-Dehum':[1,0,1],Dehum:[1,0,0],Off:[0,0,0]}[mode];
+  ['dsa','esa','mix'].forEach((k,j)=>{const r=R[k],want=!!T[j];if(r.on===want){r.pending=null;return}
+    if(now>=SIM.damperAt){setOn(r,want,now);r.pending=null}else r.pending={on:want,at:SIM.damperAt}});
+  const gate=(r,want,hold=30e3)=>{const lu=s.lockoutUntil-30e3+hold;if(want&&!r.on){if(now<lu)r.pending={on:true,at:lu};else{setOn(r,true,now);r.pending=null}}
+    else if(!want&&r.on){setOn(r,false,now);r.pending=null}else r.pending=null};
+  // min-vent timer, same rules as the Pi's 'set MinVentSec...' node
+  const dt=(now-SIM.last)/1000;SIM.last=now;SIM.vp-=dt;
+  if(SIM.vp<=0){SIM.vp=3600;SIM.acc=0;SIM.split={exh:0,vent:0,timer:0,other:0}}
+  if(R.erv.on){SIM.acc+=dt;SIM.split[exhaust?'exh':dcv?'vent':I.minvent.on?'timer':'other']+=dt}
+  setOn(I.minvent,SIM.vp<=s.minVentMin*60-SIM.acc,now);
+  s.ventPeriod=SIM.vp;s.ventAccum=SIM.acc;s.ventSplit=SIM.split;
+  gate(R.erv,exhaust||vent||I.minvent.on,15e3);gate(R.dehum,comp);gate(R.blower,blower);gate(R.vent,dcv||open>=4,15e3);
+  s.openZones=open;s.now=now;
+}
+function startDemo(){
+  state=initSim();offset=0;live=false;$('conn').className='demo';$('conn').textContent='DEMO (simulated)';
+  const p=$('sim');p.style.display='flex';p.innerHTML='<b>Simulate wired inputs:</b>';
+  const keys=[...ZONES.map((n,i)=>['z'+(i+1),'Z'+(i+1)]),['all','All zones'],['dehum','Humidistat'],['dcv','DCV']];
+  const ff=document.createElement('button');ff.textContent='Skip 5 min';ff.onclick=()=>{SIM.vp-=300};
+  for(const[k,lab]of keys){const b=document.createElement('button');b.textContent=lab;
+    b.onclick=()=>{const o=state.inputs[k];setOn(o,!o.on,Date.now());b.classList.toggle('on',o.on)};p.appendChild(b)}
+  p.appendChild(ff);
+  const sp=document.createElement('button');sp.textContent='Spread +2°F';sp.onclick=()=>{state.sensors.spread=r1(state.sensors.spread+2)};p.appendChild(sp);
+  const sm=document.createElement('button');sm.textContent='Spread −2°F';sm.onclick=()=>{state.sensors.spread=Math.max(0,r1(state.sensors.spread-2))};p.appendChild(sm);
+  document.documentElement.style.setProperty('--simh',p.offsetHeight+'px');
+  setInterval(()=>simTick(state),250);
+}
+
+// ---------- live data via uibuilder ----------
+const wantDemo=location.search.includes('demo');
+if(!wantDemo&&!window.__noUib&&window.uibuilder){
+  live=true;state=null;
+  uibuilder.start();
+  uibuilder.onChange('msg',m=>{if(m&&m.topic==='iaq/state'){state=m.payload;offset=Date.now()-m.payload.now;lastMsg=Date.now()}});
+  $('conn').className='stale';$('conn').textContent='CONNECTING';
+}else startDemo();
+setInterval(render,250);render();
+requestAnimationFrame(animate);
+window.__ready=true;
+</script>
+<button id="fullBtn" aria-label="Full view of the whole diagram" title="Full view"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+<script>
+// ---------- layout choice + full view ----------
+// Layout: 'auto' (phone layout below 760 px wide), or forced 'phone' / 'desktop' (Settings → Display, saved per device).
+// Phone layout = the TALL drawing, full width, page scrolls. Full view always shows the WIDE drawing, pinch to zoom.
+(function(){
+  const SV=$('s');
+  let inFull=false, vb=VB.wide.slice();
+  const pref=()=>localStorage.getItem('iaq-layout')||'auto';
+  const want=()=>{if(inFull)return'wide';const p=pref();return p==='phone'?'tall':p==='desktop'?'wide':innerWidth<760?'tall':'wide'};
+  function apply(){
+    const w=want(), tall=w==='tall';
+    document.body.classList.toggle('phone',tall);
+    document.documentElement.classList.toggle('phone',tall&&!inFull);   // lets the page scroll
+    document.body.classList.toggle('narrow',innerWidth<760);
+    if(w!==LAYOUT)drawLayout(w);
+    if(inFull)return;
+    vb=VB[w].slice(); SV.setAttribute('viewBox',vb.join(' '));
+    SV.setAttribute('preserveAspectRatio',tall?'xMidYMin meet':'xMidYMid meet');
+    SV.style.aspectRatio=tall?`${vb[2]} / ${vb[3]}`:'';
+  }
+  window.setLayout=p=>{localStorage.setItem('iaq-layout',p);apply()};
+  addEventListener('storage',e=>{if(e.key==='iaq-layout')apply()});
+  // ---------- full view: whole diagram, pinch to zoom, drag to pan, double-tap to reset ----------
+  $('fullBtn').addEventListener('click',()=>full(true));
+  const close=document.createElement('button');close.id='fullClose';close.textContent='Done';document.body.appendChild(close);
+  const hint=document.createElement('div');hint.id='fullHint';hint.textContent='Turn your phone sideways for a bigger view · pinch to zoom';document.body.appendChild(hint);
+  close.addEventListener('click',()=>full(false));
+  function fit(){const a=innerWidth/innerHeight,[x0,y0,w,h]=VB.wide;
+    // fit the whole drawing with its long side across the screen
+    if(a<w/h){const hh=w/a;vb=[x0,y0+(h-hh)/2,w,hh]}else{const ww=h*a;vb=[x0+(w-ww)/2,y0,ww,h]}SV.setAttribute('viewBox',vb.join(' '))}
+  function full(on){inFull=on;document.body.classList.toggle('fullView',on);
+    if(on){apply();SV.style.aspectRatio='';SV.setAttribute('preserveAspectRatio','xMidYMid meet');fit();setTimeout(fit,60)}else apply()}
+  const P=new Map(); let last=null, lastTap=0;
+  const toSvg=(x,y)=>{const r=SV.getBoundingClientRect();return[vb[0]+(x-r.left)/r.width*vb[2],vb[1]+(y-r.top)/r.height*vb[3]]};
+  function zoomAt(cx,cy,k){const [px,py]=toSvg(cx,cy);const w=Math.min(VB.wide[2]*1.6,Math.max(160,vb[2]/k)),f=w/vb[2];
+    vb=[px-(px-vb[0])*f,py-(py-vb[1])*f,w,vb[3]*f];SV.setAttribute('viewBox',vb.join(' '))}
+  SV.addEventListener('pointerdown',e=>{if(!inFull)return;P.set(e.pointerId,[e.clientX,e.clientY]);
+    if(P.size===1){const t=performance.now();if(t-lastTap<300){fit();lastTap=0}else lastTap=t}last=null});
+  SV.addEventListener('pointermove',e=>{if(!inFull||!P.has(e.pointerId))return;const prev=P.get(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);
+    const r=SV.getBoundingClientRect();
+    if(P.size===1){vb[0]-=(e.clientX-prev[0])/r.width*vb[2];vb[1]-=(e.clientY-prev[1])/r.height*vb[3];SV.setAttribute('viewBox',vb.join(' '))}
+    else if(P.size===2){const [a,b]=[...P.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+      if(last){zoomAt(mx,my,d/last.d);vb[0]-=(mx-last.mx)/r.width*vb[2];vb[1]-=(my-last.my)/r.height*vb[3];SV.setAttribute('viewBox',vb.join(' '))}
+      last={d,mx,my}}});
+  const up=e=>{P.delete(e.pointerId);last=null};
+  SV.addEventListener('pointerup',up);SV.addEventListener('pointercancel',up);
+  SV.addEventListener('wheel',e=>{if(!inFull)return;e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*0.0015))},{passive:false});
+  addEventListener('resize',()=>{if(inFull){fit();setTimeout(fit,120)}else apply()});
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&inFull)full(false)});
+  window.fullView=full;
+  apply();
+})();
+</script>
+<div id="setView"><div id="setTabs" role="tablist"></div><div id="setBody"></div></div>
+<script>
+// ---------- settings view (mockup): index.html#settings ----------
+// One page, one tab per area. The dehumidification and min-vent tabs reuse the existing dialogs inline,
+// so their logic and validation stay exactly the same.
+(function(){
+  const body=$('setBody'), tabs=$('setTabs'), home={};
+  const T=[
+    {k:'dehum',n:'Dehumidification',dlg:'dSet',open:()=>openSettings()},
+    {k:'vent',n:'Ventilation',dlg:'dMin',open:()=>openMin()},
+    {k:'filters',n:'Filters',html:()=>{const F=(state&&state.filters)||{};const N={oa:'Outdoor air',ea:'Exhaust air',dh:'Dehum return'};
+      return `<div class="card"><h2>Filters</h2><div class="sub">Life, change interval and the replacement log are on each filter's page.</div>`+
+        Object.keys(N).map(k=>{const f=F[k];const d=f?Math.round(f.remaining):null;
+          return `<div class="frow"><div><b>${N[k]}</b> · ${f?f.media:''}<div class="hint" style="color:${d!==null&&d<=0?'var(--warn)':''}">${d===null?'':d>=0?`Life remaining ${d} days`:`Overdue ${-d} days`}</div></div><a class="btnlink" href="filters.html?id=${k}${location.search}">Open ›</a></div>`}).join('')+'</div>'}},
+    {k:'display',n:'Display',html:()=>`<div class="card"><h2>Display</h2><div class="frow"><div><b>Appearance</b><div class="hint">Applies to every page on this device.</div></div><span id="setTheme"></span></div><div class="frow devname-row"><div><b>This device's name</b><div class="hint">Shown in the Activity log for changes made from this device.</div></div><input id="devName" maxlength="40" placeholder="e.g. Joel's phone" value="${(localStorage.getItem('iaq-device')||'').replace(/"/g,'&quot;')}" style="width:170px"></div><div class="frow"><div><b>Diagram layout</b><div class="hint">Auto uses the phone layout on narrow screens. Applies to this device.</div></div><span class="themeTog" id="setLayout">${['auto','phone','desktop'].map(k=>`<button data-l="${k}" aria-pressed="${(localStorage.getItem('iaq-layout')||'auto')===k}" style="width:auto;padding:0 10px">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</span></div></div>`}];
+  tabs.innerHTML=T.map((t,i)=>`<button role="tab" data-i="${i}">${t.n}</button>`).join('');
+  let cur=0;
+  // inside the settings view, the two settings dialogs open inline instead of as pop-ups
+  const sm=HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal=function(){if(document.body.classList.contains('settingsView')&&body.contains(this))return this.show();return sm.call(this)};
+  function park(){for(const t of T)if(t.dlg){const d=$(t.dlg);if(body.contains(d)){d.close();home[t.dlg].after(d)}}}
+  for(const t of T)if(t.dlg){const d=$(t.dlg);const m=document.createComment(t.dlg);d.before(m);home[t.dlg]=m;
+    d.addEventListener('close',()=>{if(document.body.classList.contains('settingsView')&&body.contains(d))setTimeout(()=>t.open(),0)})}
+  function show(i){cur=i;tabs.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-selected',j===i));
+    park();body.innerHTML='';const t=T[i];
+    if(t.dlg){body.appendChild($(t.dlg));t.open()}
+    else{body.innerHTML=t.html();const st=$('setTheme');if(st){const tg=document.querySelector('header .themeTog');if(tg)st.appendChild(tg.cloneNode(true)).addEventListener('click',e=>{const b=e.target.closest('button');if(b){localStorage.setItem('iaq-theme',b.dataset.t);document.documentElement.dataset.theme=b.dataset.t;document.querySelectorAll('.themeTog button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.t===b.dataset.t))}})}}}
+  tabs.addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(+b.dataset.i)});
+  body.addEventListener('change',e=>{if(e.target.id!=='devName')return;const v=e.target.value.replace(/[^\w .'()&-]/g,'').trim().slice(0,40);e.target.value=v;v?localStorage.setItem('iaq-device',v):localStorage.removeItem('iaq-device');toast(v?'Device name saved':'Device name cleared')});
+  body.addEventListener('click',e=>{const b=e.target.closest('#setLayout button');if(!b)return;setLayout(b.dataset.l);document.querySelectorAll('#setLayout button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  function route(){const on=location.hash==='#settings';
+    if(on===document.body.classList.contains('settingsView')&&!on)return;
+    document.body.classList.toggle('settingsView',on);
+    document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('cur',on?a.dataset.k==='settings':a.dataset.k==='overview'));
+    if(on){const go=()=>state?show(cur):setTimeout(go,200);go()}else park()}
+  addEventListener('hashchange',route);
+  addEventListener('DOMContentLoaded',route); setTimeout(route,0);
+})();
+</script>
+</body>
+</html>

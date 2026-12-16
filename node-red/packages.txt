@@ -1,0 +1,16 @@
+# Node-RED palette packages used by the IAQ controller (install with npm in ~/.node-red).
+# Install on a rebuilt Pi: cd ~/.node-red && npm install <each line below>
+node-red-contrib-buffer-parser@3.2.2
+node-red-contrib-countdown@1.3.2
+node-red-contrib-play-audio@2.5.0
+node-red-contrib-sm-16inpind@1.0.1
+node-red-contrib-sm-16relind@1.0.0
+node-red-contrib-uibuilder@6.4.1
+node-red-dashboard@3.4.0
+node-red-node-pi-gpio@2.0.6
+node-red-node-ping@0.3.3
+node-red-node-random@0.4.1
+node-red-node-serialport@1.0.3
+node-red-node-smooth@0.1.2
+
+# node-red-contrib-sm-16relind is PATCHED on the Pi: re-apply configs/pi/patches/16relind.js after install/update (see README).

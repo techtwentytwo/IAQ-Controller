@@ -1,0 +1,106 @@
+<!doctype html>
+<!--
+  IAQ Controller - activity page (2026-12-16). Who asked for what, newest first.
+  Runs on: the IAQ Pi (uibuilder /iaq/). Data: GET /iaqapi/history?activity=1&from&to (the "IAQ history API" node):
+  page actions logged by the settings and filters nodes, merged with wired calls from the equipment log.
+  ?demo = sample data. Device names come from Settings > Display on each device.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IAQ activity</title>
+<style>
+body{margin:0}
+header{display:flex;gap:14px;align-items:center;height:48px;padding:0 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0;font-weight:600} header .sp{margin-left:auto}
+main{max-width:860px;margin:0 auto;padding:12px 16px 90px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 12px}
+.bar select{font:inherit;font-size:14px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--input);color:var(--text)}
+.day{margin:18px 0 6px;font-size:12px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.e{display:grid;grid-template-columns:62px 1fr;gap:2px 10px;padding:9px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:6px 0}
+.e .tm{color:var(--muted);font-size:13px;padding-top:1px}
+.e .wh{grid-column:2;color:var(--muted);font-size:12.5px}
+.e .what{font-size:14.5px;color:var(--strong)}
+.e ul{grid-column:2;margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--text)}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;margin-left:6px;vertical-align:1px;border:1px solid var(--line);color:var(--muted)}
+.tag.wired{color:var(--call);border-color:var(--call)}
+.empty{color:var(--muted);padding:30px 0;text-align:center}
+.note{color:var(--muted);font-size:12.5px;line-height:1.5;margin-top:16px}
+</style>
+<link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
+</head>
+<body>
+<header><h1>Activity</h1><span class="sp"></span></header>
+<main>
+  <div class="bar">
+    <select id="fRange" aria-label="Time range"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last 12 months</option></select>
+    <select id="fType" aria-label="Type"><option value="">Everything</option><option value="manual">Manual demands</option><option value="settings">Settings changes</option><option value="filter">Filters</option><option value="wired">Wired calls</option></select>
+    <select id="fWho" aria-label="Who"><option value="">Everyone</option></select>
+  </div>
+  <div id="list"></div>
+  <div class="note">Wired calls are the wall controls and humidistat. Changes made from a phone or computer show the
+  device's name; set it once on each device in Settings → Display → This device's name. Unnamed devices show their address.</div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), DEMO=location.search.includes('demo');
+const ZN=['Master toilet','Mud room','Guest bath (down)','Guest rm bath (up)','Kids bath (up)','Master shower'];
+const T={exh:'Exhaust, all zones',vent:'Ventilate',comp:'Dehumidifier compressor',blower:'Dehumidifier blower only',all:'All zones (master bath timer)',dcv:'Ventilate (DCV input 10)',dehum:'Dining room humidistat'};
+ZN.forEach((z,i)=>T['z'+(i+1)]=`Zone ${i+1} · ${z}`);
+const FN={oa:'outdoor-air filter',ea:'exhaust-air filter',dh:'dehumidifier filter'};
+const SOIL={1:'light',2:'moderate',3:'heavy'};
+const FIELD={'rh.on':'RH call','rh.sp':'RH setpoint','rh.db':'RH deadband','dp.on':'Dew point call','dp.sp':'Dew point setpoint','dp.db':'Dew point deadband',
+  'mix.on':'Mixing','mix.start':'Mixing start spread','mix.stop':'Mixing stop spread','mix.minRun':'Mixing minimum run','mix.afterComp':'Mixing wait after compressor',
+  useCalc:'Use ASHRAE 62.2 value',override:'Override minutes',floor:'Floor area',bedrooms:'Bedrooms',ervCfm:'ERV airflow','bd.on':'Blower-door credit',
+  'bd.cfm50':'CFM50','bd.wsf':'Weather factor','bd.h':'Height','bd.aext':'Exterior surface fraction','fc.on':'Filtration credit','fc.mode':'Capacity entered as',
+  'fc.tons':'Tons','fc.cfmPerTon':'CFM per ton','fc.cfm':'Recirculated CFM','fc.runtimePct':'Fan runtime %','fc.merv13':'MERV 13+','fc.coverage':'Serves every room'};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const val=v=>v===true?'on':v===false?'off':v===null?'—':v;
+const dur=m=>m>=60?(m%60?`${Math.floor(m/60)} h ${m%60} min`:`${m/60} h`):`${m} min`;
+function what(e){
+  switch(e.type){
+    case 'manual':return `Started a manual demand: ${esc(T[e.target]||e.target)} for ${dur(e.minutes)}`;
+    case 'cancel':return `Cancelled the manual demand: ${esc(T[e.target]||e.target)}${e.left?` (${dur(e.left)} left)`:''}`;
+    case 'settings':return 'Changed dehumidification settings';
+    case 'minvent':return `Changed minimum ventilation${e.wasMinutes!==e.minutes?`: ${e.wasMinutes} → ${e.minutes} min per hour`:''}`;
+    case 'filter':return e.action==='replace'?`Replaced the ${esc(FN[e.target])} (${SOIL[e.soil]||''} soiling)`:`Checked the ${esc(FN[e.target])}: not soiled yet (life set to 30 days)`;
+    case 'wired':return `${esc(T[e.target]||e.target)} ${e.on?'started calling':'stopped calling'}`;
+    case 'deploy':return 'Node-RED flows deployed';
+    case 'revert':return `Guest change reverted: ${esc(e.note||'')}`;
+    default:return esc(e.type);
+  }
+}
+let ALL=[];
+function draw(){
+  const ty=$('fType').value, wh=$('fWho').value;
+  const L=ALL.filter(e=>(!ty||e.type===ty||(ty==='manual'&&e.type==='cancel')||(ty==='settings'&&e.type==='minvent'))&&(!wh||e.who===wh));
+  if(!L.length){$('list').innerHTML='<div class="empty">Nothing in this range.</div>';return}
+  let h='',day='';
+  for(const e of L){const d=new Date(e.t),k=d.toDateString();
+    if(k!==day){day=k;h+=`<div class="day">${d.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</div>`}
+    const ch=(e.changes||[]).map(([f,a,b])=>`<li>${esc(FIELD[f]||f)}: ${esc(val(a))} → ${esc(val(b))}</li>`).join('');
+    h+=`<div class="e"><div class="tm">${d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</div><div class="what">${what(e)}${e.type==='wired'?'<span class="tag wired">wired</span>':''}</div>`+
+       `<div class="wh">${esc(e.who||'')}${e.ip&&!String(e.who).includes(e.ip)?' · '+esc(e.ip):''}</div>${ch?`<ul>${ch}</ul>`:''}</div>`}
+  $('list').innerHTML=h;
+}
+function people(){const s=$('fWho'),cur=s.value,names=[...new Set(ALL.map(e=>e.who).filter(Boolean))].sort();
+  s.innerHTML='<option value="">Everyone</option>'+names.map(n=>`<option${n===cur?' selected':''}>${esc(n)}</option>`).join('')}
+async function load(){
+  const to=Date.now(),from=to-$('fRange').value*86400000;
+  if(DEMO){ALL=demo(to);}
+  else{try{const r=await fetch(`../iaqapi/history?activity=1&from=${from}&to=${to}`,{cache:'no-store'});ALL=(await r.json()).entries||[]}
+    catch(e){$('list').innerHTML='<div class="empty">Could not load the activity log.</div>';return}}
+  people();draw();
+}
+function demo(now){const m=60000;return[
+  {t:now-4*m,who:'Wired input',type:'wired',target:'z3',on:false},{t:now-6*m,who:'Wired input',type:'wired',target:'z3',on:true},
+  {t:now-40*m,who:'Joel phone',ip:'10.0.0.23',type:'manual',target:'comp',minutes:60},
+  {t:now-3*60*m,who:'Kitchen tablet',ip:'10.0.0.41',type:'settings',changes:[['rh.sp',55,52],['rh.on',false,true]]},
+  {t:now-26*60*m,who:'Device 10.0.0.12',ip:'10.0.0.12',type:'filter',target:'oa',action:'replace',soil:2},
+  {t:now-27*60*m,who:'Joel phone',ip:'10.0.0.23',type:'minvent',minutes:20,wasMinutes:15,changes:[['override',15,20]]}]}
+$('fRange').onchange=load; $('fType').onchange=draw; $('fWho').onchange=draw;
+load(); setInterval(load,30000);
+</script>
+</body>
+</html>
