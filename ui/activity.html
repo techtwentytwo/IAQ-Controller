@@ -95,10 +95,10 @@ async function load(){
 }
 function demo(now){const m=60000;return[
   {t:now-4*m,who:'Wired input',type:'wired',target:'z3',on:false},{t:now-6*m,who:'Wired input',type:'wired',target:'z3',on:true},
-  {t:now-40*m,who:'Owner phone',ip:'10.0.0.23',type:'manual',target:'comp',minutes:60},
+  {t:now-40*m,who:'the owner phone',ip:'10.0.0.23',type:'manual',target:'comp',minutes:60},
   {t:now-3*60*m,who:'Wall tablet',ip:'10.0.0.41',type:'settings',changes:[['rh.sp',55,52],['rh.on',false,true]]},
   {t:now-26*60*m,who:'Device 10.0.0.12',ip:'10.0.0.12',type:'filter',target:'oa',action:'replace',soil:2},
-  {t:now-27*60*m,who:'Owner phone',ip:'10.0.0.23',type:'minvent',minutes:20,wasMinutes:15,changes:[['override',15,20]]}]}
+  {t:now-27*60*m,who:'the owner phone',ip:'10.0.0.23',type:'minvent',minutes:20,wasMinutes:15,changes:[['override',15,20]]}]}
 $('fRange').onchange=load; $('fType').onchange=draw; $('fWho').onchange=draw;
 load(); setInterval(load,30000);
 </script>

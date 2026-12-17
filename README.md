@@ -46,8 +46,10 @@ VE70220 ERV, an Ultra-Aire SD12 dehumidifier); adapt it to your equipment.
   a 5-minute minimum off time and minimum run time.
 - **Wired calls always win.** Anything from the page only adds a call; it never cancels a wall control or
   humidistat. Manual demands end on their own after the time you pick.
-- **Filters.** Each filter's life is tracked by the air volume through it, starting at 60 days and learning from
-  how dirty each old filter was when you log a replacement.
+- **Filters.** Each filter's life is tracked by the air volume through it, starting at 60 days. When you log a
+  replacement and how dirty the old filter was, it learns the volume that filter takes to reach moderate soiling
+  (the average over all logged changes). Once a day it recalculates the due date from the average airflow of the
+  last 7 days.
 - **Page.** A live diagram of the ducts, dampers and equipment with animated airflow, runtime history and charts,
   filter pages, an activity log (who changed what) and light/dark mode. It works on a wall-mounted tablet, a
   computer and a phone (a one-column layout you scroll).

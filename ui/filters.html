@@ -50,7 +50,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)} dialog h2{margin:0 0 6px;font-size:
   </div>
   <h3 style="margin:22px 0 4px;font-size:14px">Log</h3>
   <table id="log"></table>
-  <div class="note">Life is tracked as air volume (runtime × estimated CFM through this filter). Until one full cycle has been logged, the change interval is 60 days. "Checked, not soiled yet" sets the life remaining to 30 days from that moment. After each logged replacement, the soiling level adjusts the target volume for the next change: light → wait about 30% longer, moderate → same, heavy → about 25% sooner (blended with the previous target). The first replacement after logging began only starts the clock, since the old filter's install date is unknown.</div>
+  <div class="note">Life is tracked as air volume (runtime × estimated CFM through this filter). Until one full cycle has been logged, the change interval is 60 days. Each logged replacement records how much air that filter would have taken to reach <b>moderate</b> soiling (light × 1.3, moderate × 1.0, heavy × 0.75); the target is the average of all of those. Once a day the due date is recalculated: the air still to go ÷ the average air per day over the last 7 days. "Checked, not soiled yet" sets the life remaining to 30 days from that moment. The first replacement after logging began only starts the clock, since the old filter's install date is unknown.</div>
 </main>
 <dialog id="dRep"><h2>Log filter replacement</h2><div class="note" style="margin-top:0">How dirty was the filter you just took out?</div>
   <div class="soil">
@@ -84,7 +84,7 @@ function render(){
   const r=Math.round(f.remaining);
   $('life').textContent=r>=0?`${r} day${r===1?'':'s'}`:`Overdue ${-r} day${r===-1?'':'s'}`;
   $('life').className='big '+(r<=0?'over':r<=14?'soon':'ok');
-  $('basis').textContent=`Due ${d(f.dueAt)} · `+(f.basis==='checked'?'checked, not soiled: 30 days from the check':f.basis==='learned'?`learned target ${ft(f.target)}`:'default 60 days');
+  $('basis').textContent=`Due ${d(f.dueAt)} · `+(f.basis==='checked'?'checked, not soiled: 30 days from the check':f.basis==='learned'?`target ${ft(f.target)} (average of ${f.cycles} cycle${f.cycles===1?'':'s'}) at ${f.rate7==null?'—':ft(f.rate7)+'/day'} (last ${f.rateDays||1} day${f.rateDays===1?'':'s'})`:'default 60 days');
   $('spec').innerHTML=`<dt>Cabinet</dt><dd>${f.cabinet}</dd><dt>Replacement media</dt><dd><b>${f.media}</b></dd><dt>MERV</dt><dd>${f.merv}</dd><dt>Size</dt><dd>${f.size}</dd><dt>Location</dt><dd>${f.where}</dd>`;
   $('use').innerHTML=`<dt>In service since</dt><dd>${d(f.since)}${f.known?'':' (logging start)'}</dd><dt>Days</dt><dd>${f.days.toFixed(1)}</dd><dt>Air through it</dt><dd>${ft(f.vol)}</dd><dt>Average airflow</dt><dd>${f.avgCfm==null?'—':f.avgCfm+' CFM'}</dd><dt>Airflow now</dt><dd>${f.cfm} CFM</dd>`;
   const key=JSON.stringify(f.log);

@@ -2,12 +2,16 @@
 // Sits between "IAQ state" and the uibuilder node: every state msg (1 s) it adds airflow through each
 // filter (runtime x estimated CFM, in cubic feet) and attaches msg.payload.filters for the pages.
 // Also takes page commands from uibuilder port 1: {cmd:'filter', id:'oa'|'ea'|'dh', action:'check'|'replace', soil:1|2|3}
-// Life model:
+// Life model (changed 2026-12-17):
 //   - until a filter has one fully logged cycle: due = 60 days after install
-//   - after a logged replacement (soil 1 light / 2 moderate / 3 heavy) the cycle's air volume, scaled by
-//     1.3 / 1.0 / 0.75, becomes the target volume (blended 50/50 with the previous target). Life remaining
-//     = (target - volume so far) / average daily volume. The first cycle after logging started is not
-//     learned from (the filter's real start date is unknown).
+//   - each logged replacement (soil 1 light / 2 moderate / 3 heavy) gives the air volume that cycle would have
+//     taken to reach MODERATE soiling: cycle volume x 1.3 / 1.0 / 0.75. The target is the plain AVERAGE of
+//     all of those (f.cycles). The first cycle after logging started is not learned from (start date unknown).
+//   - once a day (first tick after local midnight, and right after a replace/check or a restart with no
+//     estimate for today) the due date is recalculated: days left = (target - volume so far) / average
+//     cubic feet per day over the preceding 7 complete days (F._daily, per filter, kept 14 days; fewer days
+//     are used while history builds up; with none yet, this filter's average since install).
+//     Between recalculations the days left count down with the clock.
 //   - "checked, not soiled yet" sets life remaining to exactly 30 days from now (2026-12-16), stored as
 //     f.checkDue so it does not change the learned target. Cleared by the next replacement.
 // State persisted to FILE (every 5 min + on each command). Libs: fs.
@@ -19,11 +23,16 @@ const SPECS = {
     dh: { name: 'Dehum return', cabinet: 'Aprilaire 1210', media: 'Aprilaire 216', merv: 16, size: '20x25x4', where: 'Dehumidifier return plenum, house air only (ERV air is already filtered)' },
 };
 const SOIL = { 1: 1.3, 2: 1.0, 3: 0.75 };
+const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const now = Date.now();
 let F = context.get('F');
 if (!F) {
     try { F = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { F = {}; }
     for (const id in SPECS) if (!F[id]) F[id] = { since: now, vol: 0, extDays: 0, target: null, known: false, lastRate: null, log: [] };
+    if (!F._daily) F._daily = {};
+    for (const id in SPECS) if (!F[id].cycles)   // migrate: moderate-equivalent volume of each learned cycle
+        F[id].cycles = F[id].log.filter(e => e.type === 'replace' && e.learned != null && SOIL[e.soil]).map(e => Math.round(e.vol * SOIL[e.soil]));
     context.set('F', F);
 }
 // --- activity log (2026-12-16): who asked for what, read by the Activity tab (history API ?activity=1) ---
@@ -45,6 +54,21 @@ function whoOf(m) {
     const ip = String(u.ip || '').replace(/^::ffff:/, '');
     return { who: name || (ip ? 'Device ' + ip : 'Unknown device'), ip, via: 'page' };
 }
+// cubic feet per day over the preceding 7 complete days (today excluded)
+function rate7(id, f) {
+    const today = dayKey(now), keys = Object.keys(F._daily).filter(k => k < today).sort().slice(-7);
+    const v = keys.map(k => F._daily[k][id] || 0);
+    if (v.length) return { rate: avg(v), n: v.length };
+    const days = (now - f.since) / DAY;
+    return { rate: days >= 1 ? f.vol / days : f.lastRate, n: 0 };
+}
+function recalc(id) {
+    const f = F[id], r = rate7(id, f);
+    const target = avg(f.cycles || []);
+    f.target = target === null ? null : Math.round(target);
+    f.calc = { day: dayKey(now), at: now, rate: r.rate ? Math.round(r.rate) : null, n: r.n,
+               dueAt: f.target !== null && r.rate ? Math.round(now + (f.target - f.vol) / r.rate * DAY) : null };
+}
 function save() { try { fs.writeFileSync(FILE + '.tmp', JSON.stringify(F)); fs.renameSync(FILE + '.tmp', FILE); context.set('saved', now); } catch (e) { node.warn('filters save: ' + e.message); } }
 
 // --- commands from the page ---
@@ -59,14 +83,14 @@ if (msg.topic === 'iaq/cmd' || (msg.payload && msg.payload.cmd)) {
     } else if (c.action === 'replace' && SOIL[c.soil]) {
         let learned = null;
         if (f.known && f.vol > 0) {
-            const implied = f.vol * SOIL[c.soil];
-            learned = f.target === null ? Math.round(implied) : Math.round(0.5 * f.target + 0.5 * implied);
-            f.target = learned;
+            f.cycles = (f.cycles || []).concat(Math.round(f.vol * SOIL[c.soil]));   // moderate-soiling equivalent
+            learned = Math.round(avg(f.cycles));
             if (days >= 1) f.lastRate = f.vol / days;
         }
         f.log.push({ t: now, type: 'replace', soil: c.soil, days: +days.toFixed(1), vol: Math.round(f.vol), learned });
         Object.assign(f, { since: now, vol: 0, extDays: 0, known: true, checkDue: null });
     } else return null;
+    recalc(c.id);
     act({ t: now, ...whoOf(msg), type: 'filter', target: c.id, action: c.action, soil: c.action === 'replace' ? c.soil : undefined });
     if (f.log.length > 200) f.log = f.log.slice(-200);
     save();
@@ -85,20 +109,24 @@ const cfm = { oa: erv, ea: erv, dh };
 const last = context.get('last') || now;
 const dtMin = Math.min(5000, Math.max(0, now - last)) / 60000;
 context.set('last', now);
-const out = {};
+const out = {}, today = dayKey(now);
+const dd = F._daily[today] || (F._daily[today] = { oa: 0, ea: 0, dh: 0 });
+if (Object.keys(F._daily).length > 14) for (const k of Object.keys(F._daily).sort().slice(0, -14)) delete F._daily[k];
 for (const id in SPECS) {
     const f = F[id];
     f.vol += cfm[id] * dtMin;
+    dd[id] += cfm[id] * dtMin;
+    if (!f.calc || f.calc.day !== today) recalc(id);   // once a day
     const days = (now - f.since) / DAY;
-    const rate = days >= 1 ? f.vol / days : f.lastRate;
     let remaining, basis;
     if (f.checkDue) { remaining = (f.checkDue - now) / DAY; basis = 'checked'; }
-    else if (f.target !== null && rate) { remaining = (f.target - f.vol) / rate; basis = 'learned'; }
+    else if (f.calc.dueAt) { remaining = (f.calc.dueAt - now) / DAY; basis = 'learned'; }
     else { remaining = DEFAULT_DAYS + f.extDays - days; basis = 'default'; }
     out[id] = Object.assign({}, SPECS[id], {
         since: f.since, days: +days.toFixed(2), vol: Math.round(f.vol), cfm: cfm[id], remaining: +remaining.toFixed(1),
         dueAt: Math.round(now + remaining * DAY), basis, target: f.target, extDays: f.extDays, known: f.known,
         avgCfm: days > 0 ? Math.round(f.vol / (days * 1440)) : null, log: f.log.slice(-60),
+        rate7: f.calc.rate, rateDays: f.calc.n, calcAt: f.calc.at, cycles: (f.cycles || []).length,
     });
 }
 if (now - (context.get('saved') || 0) > 5 * 60000) save();
