@@ -107,9 +107,9 @@ thermostats with remote room sensors, pushed in by Home Assistant.
   common 5 = 24 VAC hot; normally open 3 → actuator 3 (open); normally closed 1 → actuator 2 (close);
   actuator 1 = 24 VAC common. Set the actuator's rotation switch so terminal 3 opens the damper.
 - Actuator stroke time matters: the Belimo LMB24-3-T takes 95 s for 90° (fixed). The controller waits 30 s before
-  starting equipment, so a fan starts with its damper about a third open and the damper keeps opening. That is fine
-  for PSC blower motors like the ones in this build (they move less air against the restriction, not more). With an
-  ECM blower, which pushes to hold airflow, use a faster actuator or a longer wait.
+  starting equipment, so a fan starts with its damper about a third open while the damper keeps opening. That is
+  fine for the PSC blowers in this build. For other equipment, check the manufacturer's guidance, or use a faster
+  actuator or a longer wait.
 - Equipment calls (ERV run, dehumidifier) are dry contacts on the equipment's own control terminals. Check each
   unit's manual for which terminals start it and at what speed. On the VE70220 a contact across G–R on the REMOTE
   or TIMER block is a ventilation call; low speed on call needs the unit in continuous mode and its power switched.
