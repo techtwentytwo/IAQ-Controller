@@ -515,8 +515,9 @@ function fmt(ms){ms=Math.max(0,ms);let s=Math.floor(ms/1000);const d=Math.floor(
 function lines(o,now,onW,offW,upW,dnW,man,compact){
   if(!o)return['',''];
   const a=`${o.on?onW:offW} for ${o.est?'≥ ':''}${fmt(now-o.since)}`;
-  if(man)return compact?['Manually initiated demand',`${fmt(man.until-now)} left`]:[a,`Manually initiated demand, ${fmt(man.until-now)} left`];
   const b=o.pending?`${o.pending.on?upW:dnW} in ${fmt(o.pending.at-now)}`:'';
+  // a manual demand keeps showing the pending start (e.g. "Starting in 22s" during the 30 s damper wait)
+  if(man)return compact?['Manually initiated demand',`${fmt(man.until-now)} left`+(b?' · '+b:'')]:[a,`Manually initiated demand, ${fmt(man.until-now)} left`+(b?' · '+b:'')];
   return[a,b];
 }
 function setT(id,[a,b]){const t=TXT[id];if(!t)return;if(t.a.textContent!==a)t.a.textContent=a;if(t.b.textContent!==b)t.b.textContent=b}
