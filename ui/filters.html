@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  IAQ Controller - filter page (2026-12-16). filters.html?id=oa | ea | dh
+  IAQ Controller - filter details screen (2026-12-16). filters.html?id=oa | ea | dh
   Runs on: the IAQ Pi (uibuilder /iaq/). Data: msg.payload.filters from the "IAQ filters" node.
   Buttons send {cmd:'filter', id, action:'check'|'replace', soil:1|2|3}. ?demo = sample data.
 -->
@@ -97,11 +97,19 @@ $('bRep').onclick=()=>$('dRep').showModal();
 $('dRepC').onclick=()=>$('dRep').close();
 document.querySelectorAll('[data-soil]').forEach(b=>b.onclick=()=>{const s=+b.dataset.soil;$('dRep').close();if(send({cmd:'filter',id,action:'replace',soil:s}))toast(`Replacement logged (old filter: ${SOIL[s]}).`)});
 // demo
-function demoState(){const now=Date.now(),D=86400000;
-  const mk=(media,name,cab,merv,size,where,rem)=>({media,name,cabinet:cab,merv,size,where,remaining:rem,dueAt:now+rem*D,basis:'default',extDays:0,target:null,since:now-(60-rem)*D,days:60-rem,vol:(60-rem)*90*1440,avgCfm:90,cfm:180,known:false,log:[]});
-  return{filters:{oa:mk('Aprilaire 416','Outdoor air','Aprilaire 1410',16,'16x25x4','Outdoor air duct, before the ERV',52),
-    ea:mk('Aprilaire 413','Exhaust air','Aprilaire 1410',13,'16x25x4','Exhaust air upstream of the ERV',12),
-    dh:mk('Aprilaire 216','Dehum return','Aprilaire 1210',16,'20x25x4','Dehumidifier return plenum, house air only',-3)}}}
+function demoState(){const now=Date.now(),D=86400000,FS=((window.SITE||{}).filters)||{},K={1:1.3,2:1,3:.75};
+  // sample history: three logged replacements per filter, so the learned target shows (2026-12-17)
+  const mk=(id,media,name,cab,merv,size,where,cfm,rem,hist)=>{const sp=Object.assign({media,name,cabinet:cab,merv,size,where},FS[id]);
+    const perDay=cfm*1440,log=[];let t=now,learned=[];
+    for(const[days,soil]of hist){t-=days*D;}
+    let at=t;for(const[days,soil]of hist){at+=days*D;const vol=days*perDay,l=Math.round(vol*K[soil]);learned.push(l);
+      log.push({t:at,type:'replace',soil,days,vol,learned:Math.round(learned.reduce((a,b)=>a+b,0)/learned.length)})}
+    const target=log[log.length-1].learned,days=target/perDay-rem,vol=days*perDay;
+    return Object.assign(sp,{remaining:rem,dueAt:now+rem*D,basis:'learned',extDays:0,target,cycles:log.length,rate7:perDay,rateDays:7,
+      since:now-days*D,days,vol,avgCfm:cfm,cfm:cfm*2,known:true,log:log.map(e=>Object.assign(e,{t:e.t-days*D}))})};
+  return{filters:{oa:mk('oa','Aprilaire 416','Outdoor air','Aprilaire 1410',16,'16x25x4','Outdoor air duct, before the ERV',90,52,[[71,2],[64,1],[58,2]]),
+    ea:mk('ea','Aprilaire 413','Exhaust air','Aprilaire 1410',13,'16x25x4','Exhaust air upstream of the ERV',90,12,[[88,2],[95,3],[90,2]]),
+    dh:mk('dh','Aprilaire 216','Dehum return','Aprilaire 1210',16,'20x25x4','Dehumidifier return plenum, house air only',150,-3,[[61,2],[55,3],[60,2]])}}}
 function demoCmd(c){const f=state.filters[c.id],now=Date.now();
   if(c.action==='check'){f.remaining=30;f.basis='checked';f.dueAt=now+30*86400000;f.log.push({t:now,type:'check',days:+f.days.toFixed(1),vol:f.vol})}
   else{f.log.push({t:now,type:'replace',soil:c.soil,days:+f.days.toFixed(1),vol:f.vol,learned:null});Object.assign(f,{remaining:60,basis:'default',dueAt:now+60*86400000,since:now,days:0,vol:0,extDays:0,known:true})}}

@@ -1,17 +1,23 @@
-# IAQ Controller: build and setup guide
+# IAQ Controller
 
-A Raspberry Pi controller for a whole-house ventilation and dehumidification system: an ERV that exhausts
-bathrooms and other wet rooms through zoned terminals, and a whole-house dehumidifier that shares the ERV's
-supply duct. It runs on Node-RED, works without the internet, and serves its own web UI to any phone or
-computer on the home network.
+An open-source controller for whole-house ventilation and dehumidification. A Raspberry Pi runs an ERV that
+exhausts bathrooms and other wet rooms through zoned dampers, and a whole-house dehumidifier that shares the ERV's
+supply duct. It decides when each piece of equipment runs, sequences the dampers, tracks filter life by airflow,
+and serves a live web UI to any phone, tablet or computer on the home network. No cloud service, no subscription:
+it keeps working with the internet down.
 
-This guide is for someone who doesn't have one yet. It explains what the system does, what to buy, how to wire
-it and how to get the software running. It describes one working installation (6 exhaust zones, a Daikin
-VE70220 ERV, an Ultra-Aire SD12 dehumidifier); adapt it to your equipment.
+**[Try the live demo](https://techtwentytwo.github.io/IAQ-Controller/)**: the real UI in your browser, running on
+simulated equipment. Click a zone, the ERV or the dehumidifier to start a call and watch the dampers and airflow respond.
 
-> **Status:** the software works and runs a house every day, but it was written for one house. Some values
-> (zone names, the I/O map, file paths) are still set in the code rather than in a settings file. Moving them
-> into one site settings file is planned. Until then, expect to edit a few lines (listed under "Make it yours").
+![Overview: exhaust zones, ERV, dehumidifier and supply dampers, with live airflow](docs/img/overview-light.png)
+
+| Dark mode | Phone | Runtime trends | Filter life |
+|---|---|---|---|
+| ![Dark mode](docs/img/overview-dark.png) | ![Phone layout](docs/img/phone.png) | ![Runtime trends](docs/img/trends.png) | ![Filter life](docs/img/filters.png) |
+
+This runs a house every day: 6 exhaust zones, a Daikin VE70220 ERV and an Ultra-Aire SD12 dehumidifier. The rest
+of this document is the build guide: what it does, what to buy, how to wire it and how to set it up. Adapt it to
+your equipment; everything specific to one house is in a single settings file (see "Make it yours").
 
 > **Safety:** the controller switches 24 VAC damper power and dry contacts on HVAC equipment. Line-voltage work
 > (equipment power, any interposing relay on 120 V) must follow your local code. Follow each manufacturer's
@@ -51,7 +57,7 @@ VE70220 ERV, an Ultra-Aire SD12 dehumidifier); adapt it to your equipment.
   (the average of the last 6 logged changes). Once a day it recalculates the due date from the average airflow of the
   last 7 days.
 - **UI.** A live diagram of the ducts, dampers and equipment with animated airflow, runtime history and charts,
-  filter pages, an activity log (who changed what) and light/dark mode. It works on a wall-mounted tablet, a
+  filter details, an activity log (who changed what) and light/dark mode. It works on a wall-mounted tablet, a
   computer and a phone (a one-column layout you scroll).
 
 ## Parts
@@ -100,9 +106,10 @@ thermostats with remote room sensors, pushed in by Home Assistant.
   Wiring per relay (this build's socket numbering; check yours): coil 7 = 24 VAC common, coil 8 = card output;
   common 5 = 24 VAC hot; normally open 3 → actuator 3 (open); normally closed 1 → actuator 2 (close);
   actuator 1 = 24 VAC common. Set the actuator's rotation switch so terminal 3 opens the damper.
-- Actuator stroke time matters: the Belimo LMB24-3-T takes 95 s for 90° (fixed). Equipment start waits shorter
-  than the stroke start the fan against a partly open damper. Set the waits longer than the stroke, or choose a
-  faster actuator.
+- Actuator stroke time matters: the Belimo LMB24-3-T takes 95 s for 90° (fixed). The controller waits 30 s before
+  starting equipment, so a fan starts with its damper about a third open and the damper keeps opening. That is fine
+  for PSC blower motors like the ones in this build (they move less air against the restriction, not more). With an
+  ECM blower, which pushes to hold airflow, use a faster actuator or a longer wait.
 - Equipment calls (ERV run, dehumidifier) are dry contacts on the equipment's own control terminals. Check each
   unit's manual for which terminals start it and at what speed. On the VE70220 a contact across G–R on the REMOTE
   or TIMER block is a ventilation call; low speed on call needs the unit in continuous mode and its power switched.
@@ -123,7 +130,7 @@ thermostats with remote room sensors, pushed in by Home Assistant.
    the same moment. Copy `pi/patches/16relind.js` over the installed driver file and restart Node-RED.
 6. **Flows.** Import `node-red/flows.json` (Node-RED menu → Import), check the card nodes point at your stack levels,
    and deploy.
-7. **Pages.** Copy the files in `ui/` to
+7. **Web UI.** Copy the files in `ui/` to
    the uibuilder folder for the `iaq` instance (`~/.node-red/uibuilder/iaq/src/`, or under the project folder if
    you use Node-RED projects). Open `http://<pi-address>:1880/iaq/`. Add `?demo` to try it with simulated data.
 8. **Data folder.** The controller keeps its settings, filter records and history in `~/.node-red/iaq/`. Back it
@@ -139,7 +146,7 @@ Without it, the humidistat and manual calls still work; the RH and dew point set
 ## Make it yours
 
 Everything specific to a house is in one file, `ui/site.js`. Edit it, copy it to the Pi's uibuilder `src` folder
-with the pages, and reload. Node-RED picks it up within a minute.
+with the other UI files, and reload. Node-RED picks it up within a minute.
 
 | Setting | What it is |
 |---|---|
@@ -164,17 +171,12 @@ The zone names in the Node-RED flows themselves (node labels) are cosmetic; rena
 - **Settings → Display:** name each device you use so the Activity log shows who changed what.
 - **Filters:** log a replacement on each filter when you install fresh media, so its life starts counting.
 
-## Try the demo
-
-https://techtwentytwo.github.io/IAQ-Controller/ runs the UI in your browser with simulated equipment (nothing
-connects to a real house). Add `?demo` to your own controller's address to get the same simulator.
-
 ## Using the UI
 
 | You see | It means |
 |---|---|
 | Thin blue outline (pulses when the UI loads) | Click it for an action |
-| White button with **›** | Opens another page |
+| White button with **›** | Opens details |
 | Dashed gray circle | Hover (or tap) for an explanation |
 | Blue lamp, solid blue wire | Calling |
 | Teal damper bar, teal outline on a unit | Damper open / unit running |

@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
-  IAQ Controller - activity page (2026-12-16). Who asked for what, newest first.
+  IAQ Controller - activity screen (2026-12-16). Who asked for what, newest first.
   Runs on: the IAQ Pi (uibuilder /iaq/). Data: GET /iaqapi/history?activity=1&from&to (the "IAQ history API" node):
-  page actions logged by the settings and filters nodes, merged with wired calls from the equipment log.
+  UI actions logged by the settings and filters nodes, merged with wired calls from the equipment log.
   ?demo = sample data. Device names come from Settings > Display on each device.
 -->
 <html lang="en">
@@ -46,7 +46,7 @@ main{max-width:860px;margin:0 auto;padding:12px 16px 90px}
 'use strict';
 const $=id=>document.getElementById(id), DEMO=location.search.includes('demo');
 const ZN=((window.SITE||{}).zones||['Zone 1','Zone 2','Zone 3','Zone 4','Zone 5','Zone 6']).slice(0,6);   // site.js
-const T={exh:'Exhaust, all zones',vent:'Ventilate',comp:'Dehumidifier compressor',blower:'Dehumidifier blower only',all:'All zones ('+(((window.SITE||{}).allZonesLabel)||'timer').toLowerCase()+')',dcv:'Ventilate (DCV input 10)',dehum:'Dining room humidistat'};
+const T={exh:'Exhaust, all zones',vent:'Ventilate',comp:'Dehumidifier compressor',blower:'Dehumidifier blower only',all:'All zones ('+(((window.SITE||{}).allZonesLabel)||'timer').toLowerCase()+')',dcv:'Ventilate (DCV input 10)',dehum:(((window.SITE||{}).equipment||{}).humidistat||'Humidistat')};
 ZN.forEach((z,i)=>T['z'+(i+1)]=`Zone ${i+1} · ${z}`);
 const FN={oa:'outdoor-air filter',ea:'exhaust-air filter',dh:'dehumidifier filter'};
 const SOIL={1:'light',2:'moderate',3:'heavy'};

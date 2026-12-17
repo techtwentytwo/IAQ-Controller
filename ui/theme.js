@@ -1,6 +1,6 @@
 // IAQ Controller shared chrome (mockup 2026-12-16): light/dark theme + bottom tab bar.
-// Loaded in <head> of every page. Theme is stored in localStorage, so the toggle on any page
-// changes every page (other open tabs update through the 'storage' event).
+// Loaded in <head> of every screen. Theme is stored in localStorage, so the toggle on any screen
+// changes every screen (other open tabs update through the 'storage' event).
 (function(){
   const KEY='iaq-theme', root=document.documentElement;
   const get=()=>localStorage.getItem(KEY)||'light';
@@ -38,7 +38,7 @@
       t.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;localStorage.setItem(KEY,b.dataset.t);apply(b.dataset.t)});
       h.appendChild(t); apply(get())}
   });
-  // every command a page sends carries this device's name (Settings > Display) for the activity log
+  // every command the UI sends carries this device's name (Settings > Display) for the activity log
   function tagSends(){const u=window.uibuilder;if(!u||u.__iaqTagged||typeof u.send!=='function')return;const orig=u.send.bind(u);
     u.send=(m,...r)=>{if(m&&m.payload&&m.payload.cmd){const n=localStorage.getItem('iaq-device');if(n)m.payload.who=n}return orig(m,...r)};u.__iaqTagged=true}
   document.addEventListener('DOMContentLoaded',tagSends);addEventListener('load',tagSends);

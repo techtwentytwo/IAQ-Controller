@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
-  IAQ Controller - runtime statistics page (2026-12-16). detail.html?id=z1..z6 | erv | dehum
+  IAQ Controller - runtime statistics screen (2026-12-16). detail.html?id=z1..z6 | erv | dehum
   Runs on: the IAQ Pi (uibuilder /iaq/). History from GET /iaqapi/history (logger JSONL files on the Pi).
-  Live status + manual buttons over uibuilder (same messages as the main page). ?demo = fake data.
+  Live status + manual buttons over uibuilder (same messages as the main UI). ?demo = fake data.
 -->
 <html lang="en">
 <head>
@@ -74,17 +74,17 @@ const demo=location.search.includes('demo');
  $('pick').innerHTML=`<span class="grp">Zones</span>${z}<span class="grp">Equipment</span>${e}`;
  try{localStorage.setItem('iaq-trend',id)}catch(_){}}
 if(demo)$('back').href='index.html?demo';
-// what each page shows
+// what each details screen shows
 const DEF={};
 ZONES.forEach((z,i)=>{const n=i+1;DEF['z'+n]={title:`Zone ${n} · ${z}`,
   series:[{k:'rl.zrt'+n,name:'Damper open',color:'#3fb950'},{k:'in.z'+n,name:'Wired call',color:'#e3b341'},{k:'man.z'+n,name:'Manual call',color:'#79b8ff'}],
   cards:[{name:'Zone call',rel:s=>s.inputs['z'+n],on:'Calling',off:'Idle',man:'z'+n},{name:'ZRT damper',rel:s=>s.relays['zrt'+n],on:'Open',off:'Closed'}],
   buttons:[{target:'z'+n,label:'Start a timed call…'}]}});
-DEF.erv={title:'ERV · Daikin VE70220',
+DEF.erv={title:'ERV · '+(((window.SITE||{}).equipment||{}).erv||'ERV'),
   series:[{k:'rl.erv',name:'Running',color:'#3fb950'},{k:'rl.vent',name:'High speed',color:'#5ce1ff'},{k:'man.vent',name:'Manual ventilation',color:'#79b8ff'}],
   cards:[{name:'ERV',rel:s=>s.relays.erv,on:'Running',off:'Stopped',man:'vent'},{name:'High speed (relay 10)',rel:s=>s.relays.vent,on:'On',off:'Off'}],
   buttons:[{target:'vent',label:'Ventilate…'}]};
-DEF.dehum={title:'Dehumidifier · Ultra-Aire SD12',
+DEF.dehum={title:'Dehumidifier · '+(((window.SITE||{}).equipment||{}).dehumidifier||'Dehumidifier'),
   series:[{k:'rl.dehum',name:'Compressor',color:'#3fb950'},{k:'rl.blower',name:'Blower only',color:'#b39dff'},{k:'in.dehum',name:'Humidistat call',color:'#e3b341'}],
   cards:[{name:'Compressor',rel:s=>s.relays.dehum,on:'Running',off:'Stopped',man:'comp'},{name:'Blower only (relay 15)',rel:s=>s.relays.blower,on:'Running',off:'Stopped',man:'blower'}],
   buttons:[{target:'comp',label:'Compressor…'},{target:'blower',label:'Blower only…'}]};
@@ -102,7 +102,7 @@ const cardEls=P.cards.map(c=>{const d=document.createElement('div');d.className=
 {const d=document.createElement('div');d.className='card';d.innerHTML='<h3>Manual demand</h3><div class="note">Timed; only adds a call. Wired inputs are never cancelled.</div><div class="btns" id="btns"></div>';$('cards').appendChild(d);
   for(const b of P.buttons){const s=document.createElement('button');s.className='pri';s.textContent=b.label;s.onclick=()=>openDur(b);$('btns').appendChild(s);
     const x=document.createElement('button');x.className='dang';x.textContent='Cancel '+(P.buttons.length>1?b.label.replace('…','').toLowerCase():'manual call');x.onclick=()=>{if(send({cmd:'cancel',target:b.target}))toast('Cancelled')};x.dataset.t=b.target;$('btns').appendChild(x)}}
-// duration dialog: same choices and validation as the main page
+// duration dialog: same choices and validation as the main UI
 const DURS=[[5,'5 min'],[15,'15 min'],[30,'30 min'],[60,'1 h'],[120,'2 h'],[240,'4 h'],[480,'8 h'],[720,'12 h'],[1440,'24 h']];
 let dB=null;
 function openDur(b){dB=b;$('dDurT').textContent=P.title.split(' · ')[0]+' · '+b.label.replace('…','');const g=$('dDurG');g.innerHTML='';

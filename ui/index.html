@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  IAQ Controller - BAS-style status page (v3, 2026-12-16).
+  IAQ Controller - BAS-style status UI (v3, 2026-12-16).
   Runs on: the IAQ Pi, served by Node-RED uibuilder at /iaq/ (rack-independent).
   Data:    live state pushed by the "IAQ state" node (msg.topic 'iaq/state').
   Control: clicks send {topic:'iaq/cmd'} to the "IAQ settings & commands" node. Manual calls are
@@ -35,13 +35,13 @@ a.lnk{cursor:pointer} a.lnk .name{fill:#cae3ff} .lbtn{fill:#13233a;stroke:var(--
 .glyph.off{fill:var(--muted)}
 .rd{font-size:13px;font-weight:600} .rd.hi{fill:var(--warn)}
 .sp{font-size:12px;fill:#9fd3a8} .sp.off{fill:var(--muted)}
-.click{cursor:pointer} .ring{fill:none;stroke:var(--ring);stroke-opacity:.6;stroke-width:1.6;animation:pulse 1.4s ease-in-out 3}
+.click{cursor:pointer} .ring{fill:none;stroke:var(--ring);stroke-opacity:.45;stroke-width:1.4;animation:pulse 1.2s ease-in-out .4s 3}
 .click:hover .ring{stroke-opacity:1;stroke-width:2.4;filter:drop-shadow(0 0 5px #388bfd)} .click:hover{filter:brightness(1.2)}
 .info{cursor:help} .iring{fill:none;stroke:#8b949e;stroke-opacity:.7;stroke-width:1.3;stroke-dasharray:3 3} .info:hover .iring{stroke:#d6dde4;stroke-opacity:1}
 #tip{position:fixed;z-index:6;max-width:380px;background:#161d27;border:1px solid #3a4a5c;border-radius:8px;padding:10px 12px;font-size:12.5px;line-height:1.5;color:var(--text);box-shadow:0 6px 24px rgba(0,0,0,.5);display:none;pointer-events:none}
 #tip h4{margin:0 0 4px;font-size:13.5px;color:#fff} #tip b{color:#fff} #tip .k{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;margin-top:6px}
 #legend u{display:inline-block;width:14px;height:12px;border:1.3px dashed #8b949e;border-radius:50%;vertical-align:middle;margin-right:5px}
-@keyframes pulse{0%,100%{stroke-opacity:.6}50%{stroke-opacity:1;stroke-width:3}}
+@keyframes pulse{0%,100%{stroke-opacity:.45;stroke-width:1.4}50%{stroke-opacity:1;stroke-width:4}}   /* 3 strong pulses on load: shows what's clickable */
 #legend{font-size:12px;color:var(--muted);display:flex;gap:14px;align-items:center}
 #legend i{display:inline-block;width:16px;height:12px;border:1.6px solid var(--ring);border-radius:4px;vertical-align:middle;margin-right:5px}
 #legend b{display:inline-block;padding:0 6px;background:#13233a;border:1.3px solid var(--ring);border-radius:4px;color:#cae3ff;font-weight:600;font-size:11px;margin-right:5px}
@@ -91,7 +91,7 @@ a.lnk:hover .lbtn{fill:var(--btnHover)!important;stroke:var(--ring)!important}
 .sp{fill:var(--on)!important} .sp.off{fill:var(--muted)!important}
 .mvl{fill:var(--on)}
 /* clickable: a quiet solid outline, no glow; hover darkens it */
-.ring{stroke:var(--ring)!important;stroke-opacity:.45!important;stroke-width:1.4!important}
+.ring{stroke:var(--ring)!important}   /* no !important on width/opacity: it blocked the load pulse */
 .click:hover .ring{stroke-opacity:1!important;stroke-width:2!important;filter:none!important}
 .click:hover{filter:none!important}
 .iring{stroke:var(--muted)!important;stroke-opacity:.6!important}
@@ -102,7 +102,7 @@ body.phone header h1, body.narrow header h1{font-size:16px!important}
 </style>
 </head>
 <body>
-<header><h1>IAQ Controller</h1><span id="conn" class="demo">DEMO</span><span id="mode" style="font-size:13px;color:var(--muted)"></span><span id="legend"><span><i></i>click for actions</span><span><b>Name ›</b>opens a page</span><span><u></u>hover for info</span></span><a id="docs" href="guide.html" style="color:#cae3ff;text-decoration:none;font-size:12.5px;font-weight:600;padding:3px 10px;background:#13233a;border:1.3px solid #388bfd;border-radius:6px">Docs ›</a><span id="clock" style="margin-left:14px"></span></header>
+<header><h1>IAQ Controller</h1><span id="conn" class="demo">DEMO</span><span id="mode" style="font-size:13px;color:var(--muted)"></span><span id="legend"><span><i></i>click for actions</span><span><b>Name ›</b>opens details</span><span><u></u>hover for info</span></span><a id="docs" href="guide.html" style="color:#cae3ff;text-decoration:none;font-size:12.5px;font-weight:600;padding:3px 10px;background:#13233a;border:1.3px solid #388bfd;border-radius:6px">Docs ›</a><span id="clock" style="margin-left:14px"></span></header>
 <svg id="s" viewBox="0 24 1460 702" preserveAspectRatio="xMidYMid meet">
   <defs>
     <radialGradient id="g-hot"><stop offset="0" stop-color="var(--fCore)"/><stop offset=".45" stop-color="var(--fHot)"/><stop offset="1" stop-color="var(--fHot)" stop-opacity="0"/></radialGradient>
@@ -131,14 +131,14 @@ body.phone header h1, body.narrow header h1{font-size:16px!important}
   <fieldset><legend><label class="tog"><input type="checkbox" id="dpOn"> Dew point (DP)</label></legend>
     <div class="row"><label>Setpoint</label><span class="step"><button data-s="dpSp:-0.5">▼</button><input type="number" id="dpSp" data-min="35" data-max="70" data-step="0.5" data-name="DP setpoint"><button data-s="dpSp:0.5">▲</button></span> °F</div>
     <div class="row"><label>Deadband</label><span class="step"><button data-s="dpDb:-0.5">▼</button><input type="number" id="dpDb" data-min="0.5" data-max="5" data-step="0.5" data-name="DP deadband"><button data-s="dpDb:0.5">▲</button></span> °F</div></fieldset>
-  <div class="note" id="bothNote" style="display:none"><b>Both RH and DP are on.</b> The dehumidifier runs when <i>either</i> one is above its setpoint, and keeps running until <i>both</i> are back below setpoint minus their deadband. The dining-room humidistat (input 11) can always call on its own.<div id="bothEq" style="margin-top:6px"></div></div>
+  <div class="note" id="bothNote" style="display:none"><b>Both RH and DP are on.</b> The dehumidifier runs when <i>either</i> one is above its setpoint, and keeps running until <i>both</i> are back below setpoint minus their deadband. The wired humidistat (input 11) can always call on its own.<div id="bothEq" style="margin-top:6px"></div></div>
   <fieldset><legend><label class="tog"><input type="checkbox" id="mixOn"> Mixing (blower only, on dew point spread)</label></legend>
     <div class="row"><label>Start at spread ≥</label><span class="step"><button data-s="mixStart:-0.5">▼</button><input type="number" id="mixStart" data-min="1" data-max="15" data-step="0.5" data-name="Mixing start"><button data-s="mixStart:0.5">▲</button></span> °F</div>
     <div class="row"><label>Stop at spread ≤</label><span class="step"><button data-s="mixStop:-0.5">▼</button><input type="number" id="mixStop" data-min="0" data-max="14" data-step="0.5" data-name="Mixing stop"><button data-s="mixStop:0.5">▲</button></span> °F</div>
     <div class="row"><label>Minimum run</label><span class="step"><button data-s="mixRun:-1">▼</button><input type="number" id="mixRun" data-min="0" data-max="60" data-int="1" data-name="Minimum run"><button data-s="mixRun:1">▲</button></span> min</div>
     <div class="row"><label>Wait after compressor</label><span class="step"><button data-s="mixWait:-1">▼</button><input type="number" id="mixWait" data-min="0" data-max="60" data-int="1" data-name="Wait after compressor"><button data-s="mixWait:1">▲</button></span> min <span class="hint">coil drains</span></div></fieldset>
   <div class="err" id="dSetE"></div>
-  <div class="note">Readings: ecobee / Daikin Envi house averages via Home Assistant (cloud). DP is calculated from average temperature + average RH. Spread = wettest room DP − driest room DP. If the data is more than 10 minutes old, the RH, DP and mixing calls stop and only the humidistat and manual calls work.</div>
+  <div class="note">Readings: room sensor house averages via Home Assistant (cloud). DP is calculated from average temperature + average RH. Spread = wettest room DP − driest room DP. If the data is more than 10 minutes old, the RH, DP and mixing calls stop and only the humidistat and manual calls work.</div>
   <div class="act"><button id="dSetC">Cancel</button><button class="pri" id="dSetOk">Save</button></div></dialog>
 
 <dialog id="dMin" class="wide"><h2>Minimum ventilation</h2>
@@ -148,7 +148,7 @@ body.phone header h1, body.narrow header h1{font-size:16px!important}
 
     <div class="row"><label>Conditioned floor area</label><input type="number" id="mvFloor" data-min="300" data-max="20000" data-int="1" data-name="Floor area" style="width:80px"> ft²</div>
     <div class="row"><label>Bedrooms</label><input type="number" id="mvBr" data-min="0" data-max="12" data-int="1" data-name="Bedrooms"></div>
-    <div class="row"><label>ERV airflow</label><input type="number" id="mvErv" data-min="70" data-max="220" data-int="1" data-name="ERV airflow"> CFM <span class="hint">VE70220 range 70–220</span></div>
+    <div class="row"><label>ERV airflow</label><input type="number" id="mvErv" data-min="70" data-max="220" data-int="1" data-name="ERV airflow"> CFM <span class="hint">range 70–220</span></div>
     <div class="row"><label class="tog" style="min-width:0;color:var(--text)"><input type="checkbox" id="mvBd"> I have blower door results (infiltration credit)</label></div>
     <div id="mvBdF">
       <div class="row"><label>CFM50</label><input type="number" id="mvQ50" data-min="100" data-max="10000" data-int="1" data-name="CFM50" style="width:80px"> CFM <span class="hint">at 50 Pa</span></div>
@@ -185,6 +185,7 @@ const NZ=ZONES.length;
 const C0=S0.cfm||{};
 const CFM={high:C0.erv||180,dehum:C0.dehum||400,wClosed:C0.zoneClosed||1,wOpen:C0.zoneOpen||1.92,wOpenShower:C0.zoneOpenShower||2.5};
 const SHOWER=S0.showerZones||[];
+const EQ=Object.assign({erv:'ERV',dehumidifier:'Dehumidifier',humidistat:'Humidistat',humidistatShort:'Humidistat',roomSensors:'Room sensor'},S0.equipment);
 const TWO_SPEED=!!S0.twoSpeedErv; // true once relay 11 alone gives ERV low speed (CONT mode + power switching); see README
 let X, rowY, ALLY;   // set by the layout being drawn
 const NS='http://www.w3.org/2000/svg', $=id=>document.getElementById(id);
@@ -231,11 +232,11 @@ const SEQ_TABLE='<table style="border-collapse:collapse;margin-top:4px;font-size
   '<tr><td>Dehum</td><td style="padding:0 8px">closed</td><td>closed</td><td style="padding:0 8px">open</td></tr>'+
   '<tr><td>Off</td><td style="padding:0 8px">closed</td><td>closed</td><td style="padding:0 8px">closed</td></tr></table>';
 const TIPS={
-  erv:`<h4>ERV · Daikin VE70220</h4>Energy recovery ventilator, ~180 CFM balanced: it exhausts the bathrooms through the ZRT dampers and brings in the same volume of filtered outdoor air, recovering heat and moisture between the two streams.
+  erv:`<h4>ERV · ${EQ.erv}</h4>Energy recovery ventilator, ~${CFM.high} CFM balanced: it exhausts the bathrooms through the ZRT dampers and brings in the same volume of filtered outdoor air, recovering heat and moisture between the two streams.
 <div class="k">Runs on</div>Any zone or ALL exhaust call, a Ventilate call (DCV input 10 or manual), or the automatic minimum-ventilation timer. Relay 11 = run. Relay 10 = high-speed call (Ventilate, or 4+ zones open).
 <div class="k">Click</div>Runtime history and stats.`,
-  dehum:()=>`<h4>Dehumidifier · Ultra-Aire SD12</h4>Whole-house dehumidifier, ~400 CFM, on its own return, sharing the supply duct with the ERV. With the ERV also running, outdoor air is mixed into its inlet and dried first.
-<div class="k">Compressor (relay 9)</div>Dining-room humidistat (input 11), RH or DP setpoints, or manual. <b>Anti-short-cycle</b> (with the control update): at least 5 min off before a restart and 5 min run once started.
+  dehum:()=>`<h4>Dehumidifier · ${EQ.dehumidifier}</h4>Whole-house dehumidifier, ~${CFM.dehum} CFM, on its own return, sharing the supply duct with the ERV. With the ERV also running, outdoor air is mixed into its inlet and dried first.
+<div class="k">Compressor (relay 9)</div>${EQ.humidistat} (input 11), RH or DP setpoints, or manual. <b>Anti-short-cycle</b> (with the control update): at least 5 min off before a restart and 5 min run once started.
 <div class="k">Blower only (relay 15)</div>Manual, or mixing when the dew point spread between rooms is high. Waits ${state&&state.settings?state.settings.mix.afterComp:15} min after the compressor so the coil drains.
 <div class="k">Click</div>Runtime history and stats.`,
   oa:`<h4>Outdoor-air filter · Aprilaire 416 (MERV 16)</h4>Aprilaire 1410 cabinet, 16×25×4, in the outdoor-air duct ahead of the ERV.
@@ -347,7 +348,7 @@ function ervBox(x0,y0){
   stext('erv',x0+14,y0+44,'start');
   fanIcon('ervFan',x0+210,y0+96,L.icon,()=>dur('vent'),'Start a timed ventilation call (same as Ventilate)');
   lamp('hi',x0+32,y0+92,'HI'); label(x0+54,y0+90,'High speed','st','start'); label(x0+54,y0+104,'relay 10','st','start');
-  label(x0+14,y0+122,'Daikin VE70220','st');
+  label(x0+14,y0+122,EQ.erv,'st');
 }
 function plenum(cx,cy){
   el('rect',{x:cx-50,y:cy-40,width:100,height:80,rx:6,fill:'var(--boxBg)',stroke:'var(--ductEdge)','stroke-width':2},L.icon);
@@ -356,7 +357,7 @@ function plenum(cx,cy){
 function dehumBox(x0,y0){
   box('dehum',x0,y0,280,200);
   info(btnLink(x0+21,y0+24,'Dehumidifier','detail.html?id=dehum','start','14px').t.parentNode,null,TIPS.dehum);
-  label(x0+14,y0+46,'Ultra-Aire SD12','st');
+  label(x0+14,y0+46,EQ.dehumidifier,'st');
   fanIcon('dhFan',x0+250,y0+48,L.icon,()=>dur('blower'),'Start a timed blower-only call');
   label(x0+250,y0+82,'Blower','st','middle');
   { // scroll compressor: a fixed scroll and an orbiting scroll (orbits without rotating, like the real thing)
@@ -408,8 +409,8 @@ function seqLamp(x,y,textAbove){
   if(textAbove){label(x,y-50,'Damper sequencer','lbl','middle');stext('seq',x,y-37)}
   else{label(x,y+34,'Damper sequencer','lbl','middle');stext('seq',x,y+48)}
 }
-function rhLamp(x,y){lamp('rh',x,y,'RH'); label(x+22,y-4,'Dining RH (in 11)','lbl','start'); stext('rh',x+22,y+12,'start'); cable('crh',[[x,y+15],[x,y+30]])}
-// filters: drawn across the duct; label = media part number (link to filter page) + life remaining
+function rhLamp(x,y){lamp('rh',x,y,'RH'); label(x+22,y-4,EQ.humidistatShort+' (in 11)','lbl','start'); stext('rh',x+22,y+12,'start'); cable('crh',[[x,y+15],[x,y+30]])}
+// filters: drawn across the duct; label = media part number (link to filter details) + life remaining
 function filter(id,x,y,vertical,lx,ly,anchor){
   const g=el('g',{transform:`translate(${x},${y})${vertical?'':' rotate(90)'}`},L.icon);
   el('rect',{x:-13,y:-6,width:26,height:12,rx:2,fill:'var(--filBg)',stroke:'var(--filEdge)','stroke-width':1.5},g);
@@ -601,7 +602,7 @@ function render(){
     RD.sp.v.textContent=fresh&&typeof se.spread==='number'?r1(se.spread)+'°F':'—';
     RD.sp.v.setAttribute('class','rd'+(fresh&&set.mix.on&&se.spread>=set.mix.start?' hi':''));
     RD.sp.s.textContent=`Mix ${set.mix.on?'on':'off'} ≥${set.mix.start}°F${C.mix?'  mixing':''}`; RD.sp.s.setAttribute('class','sp'+(set.mix.on?'':' off'));}
-  SRC.textContent=fresh?`ecobee avg of ${(se.rooms||[]).length} rooms · ${fmt(now-se.ts)} ago`:(se?`ecobee data stale (${fmt(now-se.ts)})`:'No ecobee data yet');
+  SRC.textContent=fresh?`${EQ.roomSensors} avg of ${(se.rooms||[]).length} rooms · ${fmt(now-se.ts)} ago`:(se?`${EQ.roomSensors} data stale (${fmt(now-se.ts)})`:'No '+EQ.roomSensors+' data yet');
   SRC.setAttribute('class',fresh?'st':'warn'); SRC2.textContent=fresh?'':'Humidistat + manual calls only';
   // airflow
   const f=flows(s);
@@ -734,7 +735,7 @@ function openSettings(){
   $('rhOn').checked=S.rh.on;$('rhSp').value=S.rh.sp;$('rhDb').value=S.rh.db;
   $('dpOn').checked=S.dp.on;$('dpSp').value=S.dp.sp;$('dpDb').value=S.dp.db;
   $('mixOn').checked=S.mix.on;$('mixStart').value=S.mix.start;$('mixStop').value=S.mix.stop;$('mixRun').value=S.mix.minRun;$('mixWait').value=S.mix.afterComp;
-  const se=state.sensors;$('dSetS').textContent=se?`Now: ${r1(se.t)}°F, RH ${r1(se.rh)}%, DP ${r1(se.dp)}°F, spread ${se.spread==null?'—':r1(se.spread)+'°F'}`:'No ecobee data yet';
+  const se=state.sensors;$('dSetS').textContent=se?`Now: ${r1(se.t)}°F, RH ${r1(se.rh)}%, DP ${r1(se.dp)}°F, spread ${se.spread==null?'—':r1(se.spread)+'°F'}`:'No '+EQ.roomSensors+' data yet';
   setChk.pending=null; $('dSetOk').textContent='Save'; setChk(); $('dSet').showModal();
 }
 // hard errors block Save; soft warnings ask for confirmation (Save becomes "Save anyway")
@@ -869,7 +870,7 @@ function simCmd(c){const now=Date.now();const s=state;
   else if(c.cmd==='minvent'){s.settings.minvent=JSON.parse(JSON.stringify(c));delete s.settings.minvent.cmd;s.minVentMin=c.useCalc?mvCalc().minutes:c.override}
 }
 function simTick(s){
-  const now=Date.now(), I=s.inputs, R=s.relays, M=s.manual, act=k=>M[k]&&M[k].until>now;
+  const now=Date.now(), I=s.inputs, R=s.relays, M=s.manual, act=k=>!!(M[k]&&M[k].until>now);
   for(const k in M)if(!(M[k].until>now))delete M[k];
   s.sensors.ts=now;
   for(let i=1;i<=NZ;i++){if(I['z'+i].on)SIM.hold[i]=now+300e3}
@@ -893,7 +894,7 @@ function simTick(s){
   setOn(s.logic.exhaust,exhaust,now);setOn(s.logic.dcv,dcv,now);setOn(s.logic.dehum,comp,now);setOn(s.logic.blower,blower,now);
   const vent=dcv||I.minvent.on, dh=comp||blower;
   const mode=!dh&&(exhaust||vent)?'ERV':dh&&(exhaust||vent)?'ERV-Dehum':dh?'Dehum':'Off';
-  if(mode!==s.mode.name){s.mode={name:mode,since:now};s.lockoutUntil=now+30e3;SIM.damperAt=now+3e3}
+  if(mode!==s.mode.name){s.mode={name:mode,since:now};s.lockoutUntil=now+30e3;SIM.damperAt=now}   // dampers move at once (2026-12-17)
   const T={ERV:[0,1,0],'ERV-Dehum':[1,0,1],Dehum:[1,0,0],Off:[0,0,0]}[mode];
   ['dsa','esa','mix'].forEach((k,j)=>{const r=R[k],want=!!T[j];if(r.on===want){r.pending=null;return}
     if(now>=SIM.damperAt){setOn(r,want,now);r.pending=null}else r.pending={on:want,at:SIM.damperAt}});
@@ -905,15 +906,21 @@ function simTick(s){
   if(R.erv.on){SIM.acc+=dt;SIM.split[exhaust?'exh':dcv?'vent':I.minvent.on?'timer':'other']+=dt}
   setOn(I.minvent,SIM.vp<=s.minVentMin*60-SIM.acc,now);
   s.ventPeriod=SIM.vp;s.ventAccum=SIM.acc;s.ventSplit=SIM.split;
-  gate(R.erv,exhaust||vent||I.minvent.on,15e3);gate(R.dehum,comp);gate(R.blower,blower);gate(R.vent,dcv||open>=4,15e3);
+  gate(R.erv,exhaust||vent||I.minvent.on);gate(R.dehum,comp);gate(R.blower,blower);gate(R.vent,dcv||open>=4);   // 30 s waits, as on the Pi
   s.openZones=open;s.now=now;
 }
 function startDemo(){
   state=initSim();offset=0;live=false;$('conn').className='demo';$('conn').textContent='DEMO (simulated)';
+  // opening scene: a shower zone and the humidistat have been calling for a few minutes, so air is already moving
+  {const t0=Date.now(), z='z'+(SHOWER[0]||NZ);for(const k of[z,'dehum'])Object.assign(state.inputs[k],{on:true,since:t0-200e3});
+   simTick(state);state.lockoutUntil=t0-1;SIM.damperAt=0;simTick(state);simTick(state);
+   const back=o=>{if(o&&o.on&&t0-o.since<10e3)o.since=t0-200e3};
+   [state.inputs,state.relays,state.logic].forEach(g=>Object.values(g).forEach(back));state.mode.since=t0-200e3;SIM.compOnAt=t0-200e3}
   const p=$('sim');p.style.display='flex';p.innerHTML='<b>Simulate wired inputs:</b>';
   const keys=[...ZONES.map((n,i)=>['z'+(i+1),'Z'+(i+1)]),['all','All zones'],['dehum','Humidistat'],['dcv','DCV']];
   const ff=document.createElement('button');ff.textContent='Skip 5 min';ff.onclick=()=>{SIM.vp-=300};
   for(const[k,lab]of keys){const b=document.createElement('button');b.textContent=lab;
+    b.classList.toggle('on',state.inputs[k].on);
     b.onclick=()=>{const o=state.inputs[k];setOn(o,!o.on,Date.now());b.classList.toggle('on',o.on)};p.appendChild(b)}
   p.appendChild(ff);
   const sp=document.createElement('button');sp.textContent='Spread +2°F';sp.onclick=()=>{state.sensors.spread=r1(state.sensors.spread+2)};p.appendChild(sp);
@@ -938,7 +945,7 @@ window.__ready=true;
 <script>
 // ---------- layout choice + full view ----------
 // Layout: 'auto' (phone layout below 760 px wide), or forced 'phone' / 'desktop' (Settings → Display, saved per device).
-// Phone layout = the TALL drawing, full width, page scrolls. Full view always shows the WIDE drawing, pinch to zoom.
+// Phone layout = the TALL drawing, full width, the screen scrolls. Full view always shows the WIDE drawing, pinch to zoom.
 (function(){
   const SV=$('s');
   let inFull=false, vb=VB.wide.slice();
@@ -947,7 +954,7 @@ window.__ready=true;
   function apply(){
     const w=want(), tall=w==='tall';
     document.body.classList.toggle('phone',tall);
-    document.documentElement.classList.toggle('phone',tall&&!inFull);   // lets the page scroll
+    document.documentElement.classList.toggle('phone',tall&&!inFull);   // lets the screen scroll
     document.body.classList.toggle('narrow',innerWidth<760);
     if(w!==LAYOUT)drawLayout(w);
     if(inFull)return;
@@ -991,7 +998,7 @@ window.__ready=true;
 <div id="setView"><div id="setTabs" role="tablist"></div><div id="setBody"></div></div>
 <script>
 // ---------- settings view (mockup): index.html#settings ----------
-// One page, one tab per area. The dehumidification and min-vent tabs reuse the existing dialogs inline,
+// One screen, one tab per area. The dehumidification and min-vent tabs reuse the existing dialogs inline,
 // so their logic and validation stay exactly the same.
 (function(){
   const body=$('setBody'), tabs=$('setTabs'), home={};
@@ -999,10 +1006,10 @@ window.__ready=true;
     {k:'dehum',n:'Dehumidification',dlg:'dSet',open:()=>openSettings()},
     {k:'vent',n:'Ventilation',dlg:'dMin',open:()=>openMin()},
     {k:'filters',n:'Filters',html:()=>{const F=(state&&state.filters)||{};const N={oa:'Outdoor air',ea:'Exhaust air',dh:'Dehum return'};
-      return `<div class="card"><h2>Filters</h2><div class="sub">Life, change interval and the replacement log are on each filter's page.</div>`+
+      return `<div class="card"><h2>Filters</h2><div class="sub">Life, change interval and the replacement log are in each filter's details.</div>`+
         Object.keys(N).map(k=>{const f=F[k];const d=f?Math.round(f.remaining):null;
           return `<div class="frow"><div><b>${N[k]}</b> · ${f?f.media:''}<div class="hint" style="color:${d!==null&&d<=0?'var(--warn)':''}">${d===null?'':d>=0?`Life remaining ${d} days`:`Overdue ${-d} days`}</div></div><a class="btnlink" href="filters.html?id=${k}${location.search}">Open ›</a></div>`}).join('')+'</div>'}},
-    {k:'display',n:'Display',html:()=>`<div class="card"><h2>Display</h2><div class="frow"><div><b>Appearance</b><div class="hint">Applies to every page on this device.</div></div><span id="setTheme"></span></div><div class="frow devname-row"><div><b>This device's name</b><div class="hint">Shown in the Activity log for changes made from this device.</div></div><input id="devName" maxlength="40" placeholder="e.g. My phone" value="${(localStorage.getItem('iaq-device')||'').replace(/"/g,'&quot;')}" style="width:170px"></div><div class="frow"><div><b>Diagram layout</b><div class="hint">Auto uses the phone layout on narrow screens. Applies to this device.</div></div><span class="themeTog" id="setLayout">${['auto','phone','desktop'].map(k=>`<button data-l="${k}" aria-pressed="${(localStorage.getItem('iaq-layout')||'auto')===k}" style="width:auto;padding:0 10px">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</span></div></div>`}];
+    {k:'display',n:'Display',html:()=>`<div class="card"><h2>Display</h2><div class="frow"><div><b>Appearance</b><div class="hint">Applies to the whole UI on this device.</div></div><span id="setTheme"></span></div><div class="frow devname-row"><div><b>This device's name</b><div class="hint">Shown in the Activity log for changes made from this device.</div></div><input id="devName" maxlength="40" placeholder="e.g. My phone" value="${(localStorage.getItem('iaq-device')||'').replace(/"/g,'&quot;')}" style="width:170px"></div><div class="frow"><div><b>Diagram layout</b><div class="hint">Auto uses the phone layout on narrow screens. Applies to this device.</div></div><span class="themeTog" id="setLayout">${['auto','phone','desktop'].map(k=>`<button data-l="${k}" aria-pressed="${(localStorage.getItem('iaq-layout')||'auto')===k}" style="width:auto;padding:0 10px">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</span></div></div>`}];
   tabs.innerHTML=T.map((t,i)=>`<button role="tab" data-i="${i}">${t.n}</button>`).join('');
   let cur=0;
   // inside the settings view, the two settings dialogs open inline instead of as pop-ups

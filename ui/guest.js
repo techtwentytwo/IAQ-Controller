@@ -1,9 +1,9 @@
 // IAQ Controller guest mode (2026-12-16). Only in the guest build (tools/build-guest.py adds it after theme.js
-// in every page of the uibuilder instance "iaqg"). The pages are the same as the household's; this file:
+// in every screen of the uibuilder instance "iaqg"). The UI is the same as the household's; this file:
 //   - shows a banner with the rules, the guest's name field and countdowns for settings that will revert
 //   - limits manual demands to 5 min in the dialogs, hides filter record buttons, makes min vent view-only
 //   - points history/activity requests at /iaqgapi/ (guest entries only) and Docs at the public guide
-// The real limits are enforced on the Pi by the "IAQ guest gate" node; this only makes the page match them.
+// The real limits are enforced on the Pi by the "IAQ guest gate" node; this only makes the UI match them.
 (function(){
   window.IAQ_GUEST=true;
   // API: the guest tunnel only passes /iaqg/, /iaqgapi/ and the uibuilder client paths
@@ -32,7 +32,7 @@
     const n=b.querySelector('#gName');n.value=localStorage.getItem('iaq-device')||'';
     n.addEventListener('change',()=>{const v=n.value.replace(/[^\w .'()&-]/g,'').trim().slice(0,40);n.value=v;v?localStorage.setItem('iaq-device',v):localStorage.removeItem('iaq-device')});
     document.querySelectorAll('a[href^="docs.html"]').forEach(a=>a.href=a.href.replace('docs.html','guide.html'));
-    // duration choices: 5 minutes only (both the overview and the trends page)
+    // duration choices: 5 minutes only (both the Overview and Trends tabs)
     for(const k of ['DUR','DURS'])try{const a=(0,eval)(k);if(Array.isArray(a)){a.length=0;a.push([1,'1 min'],[2,'2 min'],[5,'5 min'])}}catch(_){}
     setInterval(paint,1000);
   });
