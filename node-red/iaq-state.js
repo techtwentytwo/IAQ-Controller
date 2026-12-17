@@ -64,8 +64,8 @@ for (const k in bits) {
     const o = track('rl.' + k, bit(rel, bits[k]));
     let p = null;
     const di = ['dsa', 'esa', 'mix'].indexOf(k);
-    if (di >= 0 && o.on !== !!T[di]) p = { on: !!T[di], at: Math.max(now + 1000, mode.since + 3000) };
-    const lu = (k === 'erv' || k === 'vent') && lock.on ? lock.since + 15000 : lockoutUntil; // ERV starts after 15 s, dehum after 30 s
+    if (di >= 0 && o.on !== !!T[di]) p = { on: !!T[di], at: Math.max(now + 1000, mode.since) };
+    const lu = (k === 'erv' || k === 'vent') && lock.on ? lock.since + 30000 : lockoutUntil; // ERV and dehum start after 30 s (2026-12-17)
     if (want[k] !== undefined && want[k] && !o.on && lu > now) p = { on: true, at: lu };
     relays[k] = out(o, p);
 }

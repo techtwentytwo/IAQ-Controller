@@ -247,7 +247,7 @@ const TIPS={
 const INFO={
   seq:`<h4>Damper sequencer</h4>Logic on the Pi (the "Set DamperConfig" and "damper commands" nodes) that positions the three supply dampers (relays 12–14) to match the running equipment.
 <div class="k">When</div>Every time the mode changes. "Dehum" means the compressor <i>or</i> the blower-only call; both are treated the same.${SEQ_TABLE}
-<div class="k">How</div>The dampers move 3 s after a mode change. <b>Equipment that is already running keeps running</b>; nothing is shut down on a mode change. Equipment that is <i>starting</i> waits (ERV 15 s, dehumidifier 30 s) so its dampers are open before its fan starts (avoids high static pressure and noise).
+<div class="k">How</div>The dampers start moving when the mode changes. <b>Equipment that is already running keeps running</b>; nothing is shut down on a mode change. Equipment that is <i>starting</i> waits 30 s (ERV and dehumidifier) so its dampers are well open before its fan starts.
 <div class="k">Why</div>The ERV and dehumidifier share the supply duct. Without the sequence one would push air backwards through the other. When both run, outdoor air is sent through the dehumidifier so it is dried before it reaches the house.`,
   esa:`<h4>ERV supply-air damper (relay 13)</h4>Motorized damper between the ERV supply and the house supply trunk.
 <div class="k">When</div><b>Open</b> in ERV mode (ERV running, dehumidifier off). <b>Closed</b> in ERV-Dehum, Dehum and Off.

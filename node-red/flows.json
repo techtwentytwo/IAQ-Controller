@@ -454,7 +454,7 @@
     "type": "function",
     "z": "dddc648e84081f1d",
     "name": "Lockout Variable",
-    "func": "// ERV start delay (function nodes \"Lockout Variable\" ahead of relay 11 ERV and relay 10 high speed).\n// Changed 2026-12-16: the ERV waits 15 s (was 30 s) after a damper mode change before\n// STARTING. Equipment already running is never stopped. Dehum compressor + blower keep the full 30 s.\n// Lockout (flow) is true for 30 s after every mode change; this node notes when it went true.\nconst HOLD = 15000, now = Date.now();\nconst Lockout = flow.get('Lockout') === true;\nif (Lockout) { if (!context.get('ls')) context.set('ls', now); } else context.set('ls', 0);\nconst last = context.get('last') || false;\nif (msg.payload === true && Lockout && last === false && now - context.get('ls') < HOLD) msg.payload = false;\ncontext.set('last', msg.payload);\nreturn msg;\n",
+    "func": "// ERV start delay (function nodes \"Lockout Variable\" ahead of relay 11 ERV and relay 10 high speed).\n// 2026-12-17: back to 30 s for the Belimo 95 s supply actuators (was 15 s from 2026-12-16; 30 s before). The ERV waits 30 s after a damper mode change before\n// STARTING. Equipment already running is never stopped. Dehum compressor + blower keep the full 30 s.\n// Lockout (flow) is true for 30 s after every mode change; this node notes when it went true.\nconst HOLD = 30000, now = Date.now();\nconst Lockout = flow.get('Lockout') === true;\nif (Lockout) { if (!context.get('ls')) context.set('ls', now); } else context.set('ls', 0);\nconst last = context.get('last') || false;\nif (msg.payload === true && Lockout && last === false && now - context.get('ls') < HOLD) msg.payload = false;\ncontext.set('last', msg.payload);\nreturn msg;\n",
     "outputs": 1,
     "noerr": 0,
     "initialize": "",
@@ -832,7 +832,7 @@
     "type": "function",
     "z": "dddc648e84081f1d",
     "name": "Lockout Variable",
-    "func": "// ERV start delay (function nodes \"Lockout Variable\" ahead of relay 11 ERV and relay 10 high speed).\n// Changed 2026-12-16: the ERV waits 15 s (was 30 s) after a damper mode change before\n// STARTING. Equipment already running is never stopped. Dehum compressor + blower keep the full 30 s.\n// Lockout (flow) is true for 30 s after every mode change; this node notes when it went true.\nconst HOLD = 15000, now = Date.now();\nconst Lockout = flow.get('Lockout') === true;\nif (Lockout) { if (!context.get('ls')) context.set('ls', now); } else context.set('ls', 0);\nconst last = context.get('last') || false;\nif (msg.payload === true && Lockout && last === false && now - context.get('ls') < HOLD) msg.payload = false;\ncontext.set('last', msg.payload);\nreturn msg;\n",
+    "func": "// ERV start delay (function nodes \"Lockout Variable\" ahead of relay 11 ERV and relay 10 high speed).\n// 2026-12-17: back to 30 s for the Belimo 95 s supply actuators (was 15 s from 2026-12-16; 30 s before). The ERV waits 30 s after a damper mode change before\n// STARTING. Equipment already running is never stopped. Dehum compressor + blower keep the full 30 s.\n// Lockout (flow) is true for 30 s after every mode change; this node notes when it went true.\nconst HOLD = 30000, now = Date.now();\nconst Lockout = flow.get('Lockout') === true;\nif (Lockout) { if (!context.get('ls')) context.set('ls', now); } else context.set('ls', 0);\nconst last = context.get('last') || false;\nif (msg.payload === true && Lockout && last === false && now - context.get('ls') < HOLD) msg.payload = false;\ncontext.set('last', msg.payload);\nreturn msg;\n",
     "outputs": 1,
     "noerr": 0,
     "initialize": "",
@@ -911,15 +911,15 @@
     "wires": [
       [
         "1354c0af44ca4258",
-        "d3e8102fe6805112"
+        "8365134333f098a8"
       ],
       [
         "ef8f14becdefc4c2",
-        "0582fa66682c2e7f"
+        "5640cc69904d7d1d"
       ],
       [
         "a06d768595492d9a",
-        "bab6deb8b8fe4783"
+        "833e3f8979921175"
       ],
       [
         "a2b1b875ad538336",
@@ -1040,81 +1040,6 @@
     "x": 1160,
     "y": 2040,
     "wires": []
-  },
-  {
-    "id": "d3e8102fe6805112",
-    "type": "delay",
-    "z": "dddc648e84081f1d",
-    "name": "",
-    "pauseType": "delay",
-    "timeout": "3",
-    "timeoutUnits": "seconds",
-    "rate": "1",
-    "nbRateUnits": "1",
-    "rateUnits": "second",
-    "randomFirst": "1",
-    "randomLast": "5",
-    "randomUnits": "seconds",
-    "drop": false,
-    "allowrate": false,
-    "outputs": 1,
-    "x": 820,
-    "y": 1880,
-    "wires": [
-      [
-        "8365134333f098a8"
-      ]
-    ]
-  },
-  {
-    "id": "0582fa66682c2e7f",
-    "type": "delay",
-    "z": "dddc648e84081f1d",
-    "name": "",
-    "pauseType": "delay",
-    "timeout": "3",
-    "timeoutUnits": "seconds",
-    "rate": "1",
-    "nbRateUnits": "1",
-    "rateUnits": "second",
-    "randomFirst": "1",
-    "randomLast": "5",
-    "randomUnits": "seconds",
-    "drop": false,
-    "allowrate": false,
-    "outputs": 1,
-    "x": 820,
-    "y": 1920,
-    "wires": [
-      [
-        "5640cc69904d7d1d"
-      ]
-    ]
-  },
-  {
-    "id": "bab6deb8b8fe4783",
-    "type": "delay",
-    "z": "dddc648e84081f1d",
-    "name": "",
-    "pauseType": "delay",
-    "timeout": "3",
-    "timeoutUnits": "seconds",
-    "rate": "1",
-    "nbRateUnits": "1",
-    "rateUnits": "second",
-    "randomFirst": "1",
-    "randomLast": "5",
-    "randomUnits": "seconds",
-    "drop": false,
-    "allowrate": false,
-    "outputs": 1,
-    "x": 820,
-    "y": 1960,
-    "wires": [
-      [
-        "833e3f8979921175"
-      ]
-    ]
   },
   {
     "id": "cdd11657db3a1e9f",
@@ -4159,7 +4084,7 @@
     "type": "function",
     "z": "dddc648e84081f1d",
     "name": "IAQ state",
-    "func": "// IAQ state collector (function node \"IAQ state\", Flow 1). Read-only toward equipment.\n// Trigger: 1 s inject -> read all inputs (16inpind ch 0) -> stash -> read all relays (16relindrd\n// relay 0) -> this node -> uibuilder \"iaq\" (status page, msg.topic 'iaq/state').\n// Also the runtime history logger: every on/off change is appended to\n// LOGDIR/events-YYYY-MM.jsonl as {t, k, v} ({boot:1} = first sight after a Node-RED start).\n// Times: est:true = state was already set at start, so the real start is earlier.\n// Pending times are estimates (300 s zone run-on, 30 s lockout, 3 s damper delay).\n// Libs: fs.  Updated 2026-12-16 (6 zones, relay 15 blower, manual demands, setpoints, history).\nconst LOGDIR = '/home/pi/.node-red/iaq/events/';\nconst now = Date.now();\nconst inp = msg.inp, rel = msg.payload;\nconst bit = (v, i) => ((v >> i) & 1) === 1;\nconst S = context.get('S') || { t: {}, drop: {} };\nfunction logEv(k, v, boot) {\n    const d = new Date(now);\n    const f = LOGDIR + 'events-' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '.jsonl';\n    const line = JSON.stringify(boot ? { t: now, k, v, boot: 1 } : { t: now, k, v }) + '\\n';\n    try { fs.appendFileSync(f, line); } catch (e) { try { fs.mkdirSync(LOGDIR, { recursive: true }); fs.appendFileSync(f, line); } catch (e2) { node.warn('log: ' + e2.message); } }\n}\nfunction track(key, on) {\n    let o = S.t[key];\n    if (!o) { o = S.t[key] = { on, since: now, est: true }; logEv(key, on, true); }\n    else if (o.on !== on) { o.on = on; o.since = now; o.est = false; logEv(key, on); }\n    return o;\n}\nconst out = (o, pending) => ({ on: o.on, since: o.since, est: o.est, pending: pending || null });\nconst F = k => flow.get(k) === true;\nconst IAQ = flow.get('IAQ') || { settings: null, manual: {} };\nconst manual = {};\nfor (const k in (IAQ.manual || {})) if (IAQ.manual[k].until > now) manual[k] = IAQ.manual[k];\nfor (const k of ['z1', 'z2', 'z3', 'z4', 'z5', 'z6', 'exh', 'vent', 'comp', 'blower']) track('man.' + k, !!manual[k]);\n\n// inputs: bits 0-5 zones, 8 all-zones timer, 9 DCV, 10 humidistat\nconst inputs = {};\nfor (let i = 1; i <= 6; i++) inputs['z' + i] = out(track('in.z' + i, bit(inp, i - 1)));\ninputs.all = out(track('in.all', bit(inp, 8)));\ninputs.dcv = out(track('in.dcv', bit(inp, 9)));\ninputs.dehum = out(track('in.dehum', bit(inp, 10)));\ninputs.minvent = out(track('in.minvent', F('TimeVentDemand') || F('VentOnTime')));\n\n// mode + lockout\nconst modeName = flow.get('DamperConfig') || 'Off';\nconst mode = track('mode', modeName);\nconst lock = track('lockout', F('Lockout'));\nconst lockoutUntil = lock.on ? lock.since + 30000 : 0;\n\n// relays: bits 0-5 ZRT, 8 dehum compressor, 9 ERV high, 10 ERV, 11 dehum S/A, 12 ERV S/A, 13 mix, 14 blower\nconst relays = {};\nfor (let i = 1; i <= 6; i++) {\n    const o = track('rl.zrt' + i, bit(rel, i - 1));\n    const call = inputs['z' + i].on || inputs.all.on;\n    const ck = 'call' + i, prev = S.drop[ck];\n    if (call) S.drop[ck] = 'on';\n    else if (prev === 'on') S.drop[ck] = now;\n    let p = null;\n    if (o.on && !call && !manual['z' + i] && !manual.exh && typeof S.drop[ck] === 'number') p = { on: false, at: S.drop[ck] + 300000 };\n    relays['zrt' + i] = out(o, p);\n}\nconst T = { 'ERV': [0, 1, 0], 'ERV-Dehum': [1, 0, 1], 'Dehum': [1, 0, 0], 'Off': [0, 0, 0] }[modeName] || [0, 0, 0];\nconst want = { erv: modeName === 'ERV' || modeName === 'ERV-Dehum', dehum: F('DehumDemand'), blower: F('BlowerDemand'),\n    vent: F('DCVDemand') || (flow.get('OpenZones') || 0) >= 4 };\nconst bits = { dehum: 8, vent: 9, erv: 10, dsa: 11, esa: 12, mix: 13, blower: 14 };\nfor (const k in bits) {\n    const o = track('rl.' + k, bit(rel, bits[k]));\n    let p = null;\n    const di = ['dsa', 'esa', 'mix'].indexOf(k);\n    if (di >= 0 && o.on !== !!T[di]) p = { on: !!T[di], at: Math.max(now + 1000, mode.since + 3000) };\n    const lu = (k === 'erv' || k === 'vent') && lock.on ? lock.since + 15000 : lockoutUntil; // ERV starts after 15 s, dehum after 30 s\n    if (want[k] !== undefined && want[k] && !o.on && lu > now) p = { on: true, at: lu };\n    relays[k] = out(o, p);\n}\nconst logic = { exhaust: out(track('logic.exhaust', F('ExhaustDemand'))), dcv: out(track('logic.dcv', F('DCVDemand'))),\n    dehum: out(track('logic.dehum', F('DehumDemand'))), blower: out(track('logic.blower', F('BlowerDemand'))) };\ncontext.set('S', S);\nconst sen = flow.get('Sensors') || null;\nmsg.topic = 'iaq/state';\n// Min-vent credit split (for the MIN bar): each second relay 11 (ERV) is on in the current 60-min\n// period is credited to one cause, priority exhaust > ventilate > timer > other (lockout run-on etc.).\n// Period boundaries follow the existing min-vent function: VentPeriod counts down 3600 -> 0, then resets.\nconst vp = flow.get('VentPeriod');\nlet split = context.get('split') || { exh: 0, vent: 0, timer: 0, other: 0, vp: null, t: 0 };\nif (typeof vp === 'number' && split.vp !== null && vp > split.vp) split = { exh: 0, vent: 0, timer: 0, other: 0, vp, t: 0 };\nif (now - split.t >= 900) { // count at most once per ~1 s tick\n    if (bit(rel, 10)) {\n        const k = flow.get('ExhaustDemand') === true ? 'exh' : flow.get('DCVDemand') === true ? 'vent'\n            : (F('VentOnTime') || F('TimeVentDemand')) ? 'timer' : 'other';\n        split[k]++;\n    }\n    split.t = now; split.vp = typeof vp === 'number' ? vp : split.vp;\n}\ncontext.set('split', split);\nmsg.payload = {\n    now, inputs, relays, logic, manual,\n    mode: { name: modeName, since: mode.since, est: mode.est },\n    lockoutUntil,\n    settings: IAQ.settings,\n    sensors: sen,\n    calls: flow.get('Calls') || null,\n    openZones: flow.get('OpenZones') || 0,\n    minVentMin: flow.get('MinVentMin'),\n    ventPeriod: flow.get('VentPeriod'), ventAccum: flow.get('VentAccumRunTime'), ventSplit: split,\n    arbiter: !!flow.get('Calls'),\n};\ndelete msg.inp;\nreturn msg;\n",
+    "func": "// IAQ state collector (function node \"IAQ state\", Flow 1). Read-only toward equipment.\n// Trigger: 1 s inject -> read all inputs (16inpind ch 0) -> stash -> read all relays (16relindrd\n// relay 0) -> this node -> uibuilder \"iaq\" (status page, msg.topic 'iaq/state').\n// Also the runtime history logger: every on/off change is appended to\n// LOGDIR/events-YYYY-MM.jsonl as {t, k, v} ({boot:1} = first sight after a Node-RED start).\n// Times: est:true = state was already set at start, so the real start is earlier.\n// Pending times are estimates (300 s zone run-on, 30 s lockout, 3 s damper delay).\n// Libs: fs.  Updated 2026-12-16 (6 zones, relay 15 blower, manual demands, setpoints, history).\nconst LOGDIR = '/home/pi/.node-red/iaq/events/';\nconst now = Date.now();\nconst inp = msg.inp, rel = msg.payload;\nconst bit = (v, i) => ((v >> i) & 1) === 1;\nconst S = context.get('S') || { t: {}, drop: {} };\nfunction logEv(k, v, boot) {\n    const d = new Date(now);\n    const f = LOGDIR + 'events-' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '.jsonl';\n    const line = JSON.stringify(boot ? { t: now, k, v, boot: 1 } : { t: now, k, v }) + '\\n';\n    try { fs.appendFileSync(f, line); } catch (e) { try { fs.mkdirSync(LOGDIR, { recursive: true }); fs.appendFileSync(f, line); } catch (e2) { node.warn('log: ' + e2.message); } }\n}\nfunction track(key, on) {\n    let o = S.t[key];\n    if (!o) { o = S.t[key] = { on, since: now, est: true }; logEv(key, on, true); }\n    else if (o.on !== on) { o.on = on; o.since = now; o.est = false; logEv(key, on); }\n    return o;\n}\nconst out = (o, pending) => ({ on: o.on, since: o.since, est: o.est, pending: pending || null });\nconst F = k => flow.get(k) === true;\nconst IAQ = flow.get('IAQ') || { settings: null, manual: {} };\nconst manual = {};\nfor (const k in (IAQ.manual || {})) if (IAQ.manual[k].until > now) manual[k] = IAQ.manual[k];\nfor (const k of ['z1', 'z2', 'z3', 'z4', 'z5', 'z6', 'exh', 'vent', 'comp', 'blower']) track('man.' + k, !!manual[k]);\n\n// inputs: bits 0-5 zones, 8 all-zones timer, 9 DCV, 10 humidistat\nconst inputs = {};\nfor (let i = 1; i <= 6; i++) inputs['z' + i] = out(track('in.z' + i, bit(inp, i - 1)));\ninputs.all = out(track('in.all', bit(inp, 8)));\ninputs.dcv = out(track('in.dcv', bit(inp, 9)));\ninputs.dehum = out(track('in.dehum', bit(inp, 10)));\ninputs.minvent = out(track('in.minvent', F('TimeVentDemand') || F('VentOnTime')));\n\n// mode + lockout\nconst modeName = flow.get('DamperConfig') || 'Off';\nconst mode = track('mode', modeName);\nconst lock = track('lockout', F('Lockout'));\nconst lockoutUntil = lock.on ? lock.since + 30000 : 0;\n\n// relays: bits 0-5 ZRT, 8 dehum compressor, 9 ERV high, 10 ERV, 11 dehum S/A, 12 ERV S/A, 13 mix, 14 blower\nconst relays = {};\nfor (let i = 1; i <= 6; i++) {\n    const o = track('rl.zrt' + i, bit(rel, i - 1));\n    const call = inputs['z' + i].on || inputs.all.on;\n    const ck = 'call' + i, prev = S.drop[ck];\n    if (call) S.drop[ck] = 'on';\n    else if (prev === 'on') S.drop[ck] = now;\n    let p = null;\n    if (o.on && !call && !manual['z' + i] && !manual.exh && typeof S.drop[ck] === 'number') p = { on: false, at: S.drop[ck] + 300000 };\n    relays['zrt' + i] = out(o, p);\n}\nconst T = { 'ERV': [0, 1, 0], 'ERV-Dehum': [1, 0, 1], 'Dehum': [1, 0, 0], 'Off': [0, 0, 0] }[modeName] || [0, 0, 0];\nconst want = { erv: modeName === 'ERV' || modeName === 'ERV-Dehum', dehum: F('DehumDemand'), blower: F('BlowerDemand'),\n    vent: F('DCVDemand') || (flow.get('OpenZones') || 0) >= 4 };\nconst bits = { dehum: 8, vent: 9, erv: 10, dsa: 11, esa: 12, mix: 13, blower: 14 };\nfor (const k in bits) {\n    const o = track('rl.' + k, bit(rel, bits[k]));\n    let p = null;\n    const di = ['dsa', 'esa', 'mix'].indexOf(k);\n    if (di >= 0 && o.on !== !!T[di]) p = { on: !!T[di], at: Math.max(now + 1000, mode.since) };\n    const lu = (k === 'erv' || k === 'vent') && lock.on ? lock.since + 30000 : lockoutUntil; // ERV and dehum start after 30 s (2026-12-17)\n    if (want[k] !== undefined && want[k] && !o.on && lu > now) p = { on: true, at: lu };\n    relays[k] = out(o, p);\n}\nconst logic = { exhaust: out(track('logic.exhaust', F('ExhaustDemand'))), dcv: out(track('logic.dcv', F('DCVDemand'))),\n    dehum: out(track('logic.dehum', F('DehumDemand'))), blower: out(track('logic.blower', F('BlowerDemand'))) };\ncontext.set('S', S);\nconst sen = flow.get('Sensors') || null;\nmsg.topic = 'iaq/state';\n// Min-vent credit split (for the MIN bar): each second relay 11 (ERV) is on in the current 60-min\n// period is credited to one cause, priority exhaust > ventilate > timer > other (lockout run-on etc.).\n// Period boundaries follow the existing min-vent function: VentPeriod counts down 3600 -> 0, then resets.\nconst vp = flow.get('VentPeriod');\nlet split = context.get('split') || { exh: 0, vent: 0, timer: 0, other: 0, vp: null, t: 0 };\nif (typeof vp === 'number' && split.vp !== null && vp > split.vp) split = { exh: 0, vent: 0, timer: 0, other: 0, vp, t: 0 };\nif (now - split.t >= 900) { // count at most once per ~1 s tick\n    if (bit(rel, 10)) {\n        const k = flow.get('ExhaustDemand') === true ? 'exh' : flow.get('DCVDemand') === true ? 'vent'\n            : (F('VentOnTime') || F('TimeVentDemand')) ? 'timer' : 'other';\n        split[k]++;\n    }\n    split.t = now; split.vp = typeof vp === 'number' ? vp : split.vp;\n}\ncontext.set('split', split);\nmsg.payload = {\n    now, inputs, relays, logic, manual,\n    mode: { name: modeName, since: mode.since, est: mode.est },\n    lockoutUntil,\n    settings: IAQ.settings,\n    sensors: sen,\n    calls: flow.get('Calls') || null,\n    openZones: flow.get('OpenZones') || 0,\n    minVentMin: flow.get('MinVentMin'),\n    ventPeriod: flow.get('VentPeriod'), ventAccum: flow.get('VentAccumRunTime'), ventSplit: split,\n    arbiter: !!flow.get('Calls'),\n};\ndelete msg.inp;\nreturn msg;\n",
     "outputs": 1,
     "noerr": 0,
     "initialize": "",

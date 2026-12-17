@@ -41,8 +41,8 @@ VE70220 ERV, an Ultra-Aire SD12 dehumidifier); adapt it to your equipment.
   | Off | closed | closed | closed |
 
   With both running, the ERV's outdoor air goes into the dehumidifier's return and is dried before it reaches
-  the house. On a mode change the dampers move 3 seconds later. Equipment already running keeps running;
-  equipment that is starting waits until its dampers are open (ERV 15 s, dehumidifier 30 s). The compressor has
+  the house. On a mode change the dampers start moving at once. Equipment already running keeps running;
+  equipment that is starting waits 30 s for its dampers (ERV and dehumidifier). The compressor has
   a 5-minute minimum off time and minimum run time.
 - **Wired calls always win.** Anything from the page only adds a call; it never cancels a wall control or
   humidistat. Manual demands end on their own after the time you pick.
