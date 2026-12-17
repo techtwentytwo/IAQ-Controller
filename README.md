@@ -98,8 +98,9 @@ thermostats with remote room sensors, pushed in by Home Assistant.
   Wiring per relay (this build's socket numbering; check yours): coil 7 = 24 VAC common, coil 8 = card output;
   common 5 = 24 VAC hot; normally open 3 → actuator 3 (open); normally closed 1 → actuator 2 (close);
   actuator 1 = 24 VAC common. Set the actuator's rotation switch so terminal 3 opens the damper.
-- Actuator stroke time matters: the Belimo LMB24-3-T takes 95 s for 90° by default. Equipment start waits shorter
-  than the stroke start the fan against a partly open damper. Lengthen the waits or set a faster running time.
+- Actuator stroke time matters: the Belimo LMB24-3-T takes 95 s for 90° (fixed). Equipment start waits shorter
+  than the stroke start the fan against a partly open damper. Set the waits longer than the stroke, or choose a
+  faster actuator.
 - Equipment calls (ERV run, dehumidifier) are dry contacts on the equipment's own control terminals. Check each
   unit's manual for which terminals start it and at what speed. On the VE70220 a contact across G–R on the REMOTE
   or TIMER block is a ventilation call; low speed on call needs the unit in continuous mode and its power switched.
