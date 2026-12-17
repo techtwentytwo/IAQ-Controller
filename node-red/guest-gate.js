@@ -10,7 +10,7 @@
 // page with the pending reverts so the page can show countdowns. Pending reverts survive a restart (FILE).
 // Output 1 -> "IAQ settings & commands". Output 2 -> guest uibuilder node. Libs: fs.
 // "who": from the internet, the email from the Cloudflare Access login, verified on connect by the uibuilder
-// connection guard (configs/pi/uibuilder/sioMiddleware.js) and shared through global 'iaqGuests', plus the name
+// connection guard (pi/uibuilder/sioMiddleware.js) and shared through global 'iaqGuests', plus the name
 // the guest typed. On the home network: the typed name, else the IP (msg._uib).
 const IAQ_DIR = (env.get('HOME') || '/home/pi') + '/.node-red/iaq/';   // the Node-RED user's home (2026-12-17)
 const FILE = IAQ_DIR + 'guest.json', CAP = 5, REVERT_MS = 5 * 60000;

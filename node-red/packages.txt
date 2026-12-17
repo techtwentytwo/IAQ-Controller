@@ -13,4 +13,4 @@ node-red-node-random@0.4.1
 node-red-node-serialport@1.0.3
 node-red-node-smooth@0.1.2
 
-# node-red-contrib-sm-16relind is PATCHED on the Pi: re-apply configs/pi/patches/16relind.js after install/update (see README).
+# node-red-contrib-sm-16relind is PATCHED on the Pi: re-apply pi/patches/16relind.js after install/update (see README).

@@ -123,7 +123,7 @@ module.exports = function(RED) {
                 // IAQ patch 2026-12-16: synchronous write. The read above is synchronous; with an async write,
                 // another relay node could read the register before this write landed and write back the old
                 // value, wiping this change (lost / chattering relay changes). Sync read+write is atomic in Node.js.
-                // Archive + re-apply notes: IAQ-Controller repo configs/pi/patches/.
+                // Archive + re-apply notes: IAQ-Controller repo pi/patches/.
                 node.port.writeWordSync(hwAdd, OUT_REG, relayVal);
                 node.send(msg);
             } catch(err) {
