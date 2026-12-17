@@ -75,7 +75,7 @@ dialog input.bad{border-color:var(--warn)!important;color:var(--warn);background
 dialog.wide{max-width:560px} dialog{max-height:94vh;overflow:auto}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2a1f;border:1px solid #2ea043;color:#aff5b4;padding:8px 14px;border-radius:8px;font-size:13px;display:none;z-index:5}
 </style>
-<link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
+<link rel="stylesheet" href="theme.css"><script src="site.js"></script><script src="theme.js"></script>
 <style id="hmi">
 /* overview diagram, themed (mockup) */
 svg#s{height:calc(100vh - 48px - 60px - var(--simh,0px))!important}
@@ -179,10 +179,13 @@ body.phone header h1, body.narrow header h1{font-size:16px!important}
 <script>
 'use strict';
 // ---------- config ----------
-const ZONES=['Bath 1','Laundry','Bath 2','Bath 3','Bath 4','Shower'];
+const S0=window.SITE||{};   // site.js: the one site settings file (2026-12-17)
+const ZONES=(S0.zones||['Zone 1','Zone 2','Zone 3','Zone 4','Zone 5','Zone 6']).slice(0,6);
 const NZ=ZONES.length;
-const CFM={high:180,dehum:400,wClosed:1,wOpen:1.92,wOpenShower:2.5};
-const TWO_SPEED=false; // true once relay 11 alone gives ERV low speed (CONT mode + power switching); see README
+const C0=S0.cfm||{};
+const CFM={high:C0.erv||180,dehum:C0.dehum||400,wClosed:C0.zoneClosed||1,wOpen:C0.zoneOpen||1.92,wOpenShower:C0.zoneOpenShower||2.5};
+const SHOWER=S0.showerZones||[];
+const TWO_SPEED=!!S0.twoSpeedErv; // true once relay 11 alone gives ERV low speed (CONT mode + power switching); see README
 let X, rowY, ALLY;   // set by the layout being drawn
 const NS='http://www.w3.org/2000/svg', $=id=>document.getElementById(id);
 const L={edge:$('L-edge'),fill:$('L-fill'),cable:$('L-cable'),blob:$('L-blob'),icon:$('L-icon'),text:$('L-text')};
@@ -331,7 +334,7 @@ function drawZones(hy){
   }
   cable('call',[[X.ctl+16,ALLY],[X.bus,ALLY],[X.bus,rowY(0)]]);
   BUS=el('path',{fill:'none',stroke:'var(--cableOn)','stroke-width':2,visibility:'hidden'},L.cable);
-  lamp('ctlAll',X.ctl,ALLY,'ALL',()=>dur('exh'),'Start a timed exhaust call on all zones'); label(X.name,ALLY-2,'All zones','name'); label(X.name,ALLY+14,'All-zones timer','st');
+  lamp('ctlAll',X.ctl,ALLY,'ALL',()=>dur('exh'),'Start a timed exhaust call on all zones'); label(X.name,ALLY-2,'All zones','name'); label(X.name,ALLY+14,S0.allZonesLabel||'All-zones timer','st');
   stext('ctlAll',X.name,ALLY+30,'start');
 }
 function hoods(oaX,eaX,ly){
@@ -527,7 +530,7 @@ function flows(s){
   const R=s.relays;
   const E=R.erv.on?(TWO_SPEED&&!R.vent.on?CFM.high/2:CFM.high):0;
   const w=[];let W=0;
-  for(let i=1;i<=NZ;i++){const x=R['zrt'+i].on?(i===6?CFM.wOpenShower:CFM.wOpen):CFM.wClosed;w.push(x);W+=x}
+  for(let i=1;i<=NZ;i++){const x=R['zrt'+i].on?(SHOWER.includes(i)?CFM.wOpenShower:CFM.wOpen):CFM.wClosed;w.push(x);W+=x}
   const z=w.map(x=>E*x/W); const upper=z.slice(0,3).reduce((a,b)=>a+b,0);
   let sa=0,mx=0;
   if(E){if(R.esa.on&&R.mix.on){sa=E/2;mx=E/2}else if(R.esa.on)sa=E;else if(R.mix.on)mx=E}
@@ -790,12 +793,12 @@ function openMin(){
   if(!state){toast('No data yet');return}
   const m=(state.settings&&state.settings.minvent)||{};
   const set=(id,v)=>$(id).value=v==null?'':v;
-  // filtration credit; first-time defaults = example air handlers (edit to match yours)
+  // filtration credit; first-time defaults from site.js filtrationDefaults (tons, CFM/ton)
   const f=m.fc||{};
   $('fcOn').checked=!!f.on;$('fcTons').checked=f.mode!=='cfm';$('fcCfmR').checked=f.mode==='cfm';
-  set('fcT',f.tons!=null?f.tons:6.25);set('fcCpt',f.cfmPerTon!=null?f.cfmPerTon:350);set('fcCfm',f.cfm);set('fcRun',f.runtimePct);
+  const FD=S0.filtrationDefaults||{};set('fcT',f.tons!=null?f.tons:(FD.tons||''));set('fcCpt',f.cfmPerTon!=null?f.cfmPerTon:(FD.cfmPerTon||350));set('fcCfm',f.cfm);set('fcRun',f.runtimePct);
   $('fcMerv').checked=f.merv13!=null?!!f.merv13:true;$('fcCov').checked=!!f.coverage;
-  set('mvFloor',m.floor);set('mvBr',m.bedrooms);set('mvErv',m.ervCfm==null?180:m.ervCfm);
+  set('mvFloor',m.floor);set('mvBr',m.bedrooms);set('mvErv',m.ervCfm==null?CFM.high:m.ervCfm);
   $('mvBd').checked=!!(m.bd&&m.bd.on);set('mvQ50',m.bd&&m.bd.cfm50);set('mvWsf',m.bd&&m.bd.wsf);set('mvH',m.bd&&m.bd.h);set('mvAext',m.bd&&m.bd.aext!=null?m.bd.aext:1);
   $('mvUse').checked=!!m.useCalc;$('mvOvRad').checked=!m.useCalc;set('mvOv',m.override!=null?m.override:(state.minVentMin||15));
   const cur=state.minVentMin;

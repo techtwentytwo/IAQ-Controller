@@ -15,9 +15,12 @@
 //   - "checked, not soiled yet" sets life remaining to exactly 30 days from now (2026-12-16), stored as
 //     f.checkDue so it does not change the learned target. Cleared by the next replacement.
 // State persisted to FILE (every 5 min + on each command). Libs: fs.
-const FILE = '/home/pi/.node-red/iaq/filters.json';
-const DAY = 86400000, DEFAULT_DAYS = 60, CHECK_DAYS = 30, TWO_SPEED = false;
-const SPECS = {
+const IAQ_DIR = (env.get('HOME') || '/home/pi') + '/.node-red/iaq/';   // the Node-RED user's home (2026-12-17)
+const FILE = IAQ_DIR + 'filters.json';
+const SITE = global.get('iaqSite') || {};   // site.js, shared by the IAQ state node (2026-12-17)
+const DAY = 86400000, DEFAULT_DAYS = 60, CHECK_DAYS = 30, TWO_SPEED = !!SITE.twoSpeedErv;
+const CFM = Object.assign({ erv: 180, dehum: 400 }, SITE.cfm);
+const SPECS = SITE.filters || {
     oa: { name: 'Outdoor air', cabinet: 'Aprilaire 1410', media: 'Aprilaire 416', merv: 16, size: '16x25x4', where: 'Outdoor air duct, before the ERV' },
     ea: { name: 'Exhaust air', cabinet: 'Aprilaire 1410', media: 'Aprilaire 413', merv: 13, size: '16x25x4', where: 'Exhaust air upstream of the ERV (keeps the core clean)' },
     dh: { name: 'Dehum return', cabinet: 'Aprilaire 1210', media: 'Aprilaire 216', merv: 16, size: '20x25x4', where: 'Dehumidifier return plenum, house air only (ERV air is already filtered)' },
@@ -40,7 +43,7 @@ if (!F) {
 //   {t, who, ip, via, type, target?, minutes?, action?, soil?, changes?:[[field, before, after], ...]}
 // who = the device name set in Settings > Display on that device (sent as payload.who), else "Device <ip>".
 // ip comes from uibuilder (msg._uib, "Include msg._uib" on). The local page has no login, so this names a device, not a person.
-const ACT_DIR = '/home/pi/.node-red/iaq/activity/';
+const ACT_DIR = IAQ_DIR + 'activity/';
 function act(e) {
     try {
         const d = new Date(e.t);
@@ -102,9 +105,9 @@ if (msg.topic === 'iaq/cmd' || (msg.payload && msg.payload.cmd)) {
 const s = msg.payload;
 if (!s || !s.relays) return msg;
 const R = s.relays;
-const erv = R.erv.on ? ((TWO_SPEED && !R.vent.on) ? 90 : 180) : 0;
+const erv = R.erv.on ? ((TWO_SPEED && !R.vent.on) ? CFM.erv / 2 : CFM.erv) : 0;
 const mixFlow = erv ? (R.esa.on && R.mix.on ? erv / 2 : (!R.esa.on && R.mix.on ? erv : 0)) : 0;
-const dh = ((R.dehum.on || R.blower.on) && R.dsa.on) ? Math.max(0, 400 - mixFlow) : 0;
+const dh = ((R.dehum.on || R.blower.on) && R.dsa.on) ? Math.max(0, CFM.dehum - mixFlow) : 0;
 const cfm = { oa: erv, ea: erv, dh };
 const last = context.get('last') || now;
 const dtMin = Math.min(5000, Math.max(0, now - last)) / 60000;

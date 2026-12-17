@@ -21,7 +21,7 @@
   const q=(u,extra)=>{const [path,hash]=u.split('#');const sep=path.includes('?')?'&':'?';return path+(DEMO?sep+'demo':'')+(hash?'#'+hash:'')};
   let lastTrend='erv';try{lastTrend=localStorage.getItem('iaq-trend')||'erv'}catch(_){}
   const TABS=[['overview','Overview',q('index.html')],['trends','Trends',q('detail.html?id='+lastTrend)],['activity','Activity',q('activity.html')],
-              ['filters','Filters',q('filters.html')],['settings','Settings',q('index.html#settings')],['docs','Docs',q('docs.html')]];
+              ['filters','Filters',q('filters.html')],['settings','Settings',q('index.html#settings')],['docs','Docs',q('guide.html')]];
 
   document.addEventListener('DOMContentLoaded',()=>{
     const page=(location.pathname.split('/').pop()||'index.html');

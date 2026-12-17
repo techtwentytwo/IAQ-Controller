@@ -28,7 +28,7 @@ main{max-width:860px;margin:0 auto;padding:12px 16px 90px}
 .empty{color:var(--muted);padding:30px 0;text-align:center}
 .note{color:var(--muted);font-size:12.5px;line-height:1.5;margin-top:16px}
 </style>
-<link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
+<link rel="stylesheet" href="theme.css"><script src="site.js"></script><script src="theme.js"></script>
 </head>
 <body>
 <header><h1>Activity</h1><span class="sp"></span></header>
@@ -45,8 +45,8 @@ main{max-width:860px;margin:0 auto;padding:12px 16px 90px}
 <script>
 'use strict';
 const $=id=>document.getElementById(id), DEMO=location.search.includes('demo');
-const ZN=['Bath 1','Laundry','Bath 2','Bath 3','Bath 4','Shower'];
-const T={exh:'Exhaust, all zones',vent:'Ventilate',comp:'Dehumidifier compressor',blower:'Dehumidifier blower only',all:'All zones (timer)',dcv:'Ventilate (DCV input 10)',dehum:'Dining room humidistat'};
+const ZN=((window.SITE||{}).zones||['Zone 1','Zone 2','Zone 3','Zone 4','Zone 5','Zone 6']).slice(0,6);   // site.js
+const T={exh:'Exhaust, all zones',vent:'Ventilate',comp:'Dehumidifier compressor',blower:'Dehumidifier blower only',all:'All zones ('+(((window.SITE||{}).allZonesLabel)||'timer').toLowerCase()+')',dcv:'Ventilate (DCV input 10)',dehum:'Dining room humidistat'};
 ZN.forEach((z,i)=>T['z'+(i+1)]=`Zone ${i+1} · ${z}`);
 const FN={oa:'outdoor-air filter',ea:'exhaust-air filter',dh:'dehumidifier filter'};
 const SOIL={1:'light',2:'moderate',3:'heavy'};

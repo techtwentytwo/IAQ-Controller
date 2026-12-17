@@ -5,9 +5,25 @@
 // LOGDIR/events-YYYY-MM.jsonl as {t, k, v} ({boot:1} = first sight after a Node-RED start).
 // Times: est:true = state was already set at start, so the real start is earlier.
 // Pending times are estimates (300 s zone run-on, 30 s lockout, 3 s damper delay).
+// Site settings (2026-12-17): reads site.js (the one site settings file, in the uibuilder src folder) once a
+// minute and shares it as global 'iaqSite' for the other nodes. Zone count = site zones (max 6: the arbiter drives relays 1-6).
 // Libs: fs.  Updated 2026-12-16 (6 zones, relay 15 blower, manual demands, setpoints, history).
-const LOGDIR = '/home/pi/.node-red/iaq/events/';
+const IAQ_DIR = (env.get('HOME') || '/home/pi') + '/.node-red/iaq/';   // the Node-RED user's home (2026-12-17)
+const LOGDIR = IAQ_DIR + 'events/';
 const now = Date.now();
+function loadSite() {
+    let s = global.get('iaqSite');
+    if (s && now - s._at < 60000) return s;
+    const H = env.get('HOME') || '/home/pi';
+    for (const p of [H + '/.node-red/projects/IAQ_Controller/uibuilder/iaq/src/site.js', H + '/.node-red/uibuilder/iaq/src/site.js']) {
+        try { const t = fs.readFileSync(p, 'utf8'); const n = JSON.parse(t.slice(t.indexOf('{', t.indexOf('window.SITE')), t.lastIndexOf('}') + 1)); n._at = now; global.set('iaqSite', n); return n; }
+        catch (e) { }
+    }
+    if (s) { s._at = now; return s; }
+    node.warn('site.js not found or not valid JSON; using 6 zones');
+    s = { zones: [1, 2, 3, 4, 5, 6], _at: now }; global.set('iaqSite', s); return s;
+}
+const SITE = loadSite(), NZ = Math.min(6, (SITE.zones || []).length || 6);   // arbiter drives zones 1-6
 const inp = msg.inp, rel = msg.payload;
 const bit = (v, i) => ((v >> i) & 1) === 1;
 const S = context.get('S') || { t: {}, drop: {} };
@@ -28,7 +44,7 @@ const F = k => flow.get(k) === true;
 const IAQ = flow.get('IAQ') || { settings: null, manual: {} };
 const manual = {};
 for (const k in (IAQ.manual || {})) if (IAQ.manual[k].until > now) manual[k] = IAQ.manual[k];
-for (const k of ['z1', 'z2', 'z3', 'z4', 'z5', 'z6', 'exh', 'vent', 'comp', 'blower']) track('man.' + k, !!manual[k]);
+for (const k of [...Array.from({ length: NZ }, (_, i) => 'z' + (i + 1)), 'exh', 'vent', 'comp', 'blower']) track('man.' + k, !!manual[k]);
 
 // inputs: bits 0-5 zones, 8 all-zones timer, 9 DCV, 10 humidistat
 const inputs = {};

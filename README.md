@@ -44,7 +44,7 @@ VE70220 ERV, an Ultra-Aire SD12 dehumidifier); adapt it to your equipment.
   the house. On a mode change the dampers start moving at once. Equipment already running keeps running;
   equipment that is starting waits 30 s for its dampers (ERV and dehumidifier). The compressor has
   a 5-minute minimum off time and minimum run time.
-- **Wired calls always win.** Anything from the page only adds a call; it never cancels a wall control or
+- **Wired calls always win.** A call initiated from the UI only adds a call; it never cancels a wall control or
   humidistat. Manual demands end on their own after the time you pick.
 - **Filters.** Each filter's life is tracked by the air volume through it, starting at 60 days. When you log a
   replacement and how dirty the old filter was, it learns the volume that filter takes to reach moderate soiling
@@ -138,13 +138,22 @@ Without it, the humidistat and manual calls still work; the RH and dew point set
 
 ## Make it yours
 
-Until the site settings file exists, edit these:
-- Zone names: `ZONES` near the top of `ui/index.html` and the zone list in `ui/detail.html`; the names in the flows.
-- Number of zones: the same lists (the controller supports up to 8).
-- File paths: the function nodes save under `/home/pi/.node-red/iaq/`. If your Pi user isn't `pi`, search the flows for `/home/pi/` and change it to your user's home.
-- Airflow estimates for the diagram: `CFM` in `ui/index.html` (ERV and dehumidifier CFM, zone weights).
-- Filters: the media and sizes in `node-red/filters.js`.
-- Two-speed ERV: set `TWO_SPEED=true` in `ui/index.html` and `node-red/filters.js` once it is wired for it.
+Everything specific to a house is in one file, `ui/site.js`. Edit it, copy it to the Pi's uibuilder `src` folder
+with the pages, and reload. Node-RED picks it up within a minute.
+
+| Setting | What it is |
+|---|---|
+| `zones` | Zone names, in input/relay order. The count sets how many zones the page shows (up to 6). |
+| `showerZones` | Zone numbers with a bigger duct (they get a larger share of the ERV airflow in the diagram). |
+| `cfm` | ERV and dehumidifier airflow, and the zone weights (closed, open, open shower). Estimates for the diagram and filter life. |
+| `allZonesLabel` | What the input 9 "all zones" timer is called. |
+| `twoSpeedErv` | `true` once the ERV is wired for low speed on relay 11 (see the wiring notes). |
+| `filtrationDefaults` | First-time defaults for the ASHRAE 62.2 filtration credit (air handler tons, CFM per ton). |
+| `filters` | Each filter's name, cabinet, media, MERV, size and location. |
+
+The settings block must stay strict JSON (double quotes, no trailing commas), because Node-RED reads it too.
+Data files go under `~/.node-red/iaq/` in the home folder of the user Node-RED runs as; nothing to edit.
+The zone names in the Node-RED flows themselves (node labels) are cosmetic; rename them in the editor if you like.
 
 ## First use
 

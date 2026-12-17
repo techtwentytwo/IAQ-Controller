@@ -5,7 +5,8 @@
 // as iaq_pi_sensor_auth). Dew point is computed here from avg T + avg RH (Magnus formula).
 // Libs: fs.
 let tok = context.get('tok');
-if (!tok) { try { tok = fs.readFileSync('/home/pi/.node-red/iaq/sensor-token', 'utf8').trim(); context.set('tok', tok); } catch (e) { tok = ''; } }
+const IAQ_DIR = (env.get('HOME') || '/home/pi') + '/.node-red/iaq/';   // the Node-RED user's home (2026-12-17)
+if (!tok) { try { tok = fs.readFileSync(IAQ_DIR + 'sensor-token', 'utf8').trim(); context.set('tok', tok); } catch (e) { tok = ''; } }
 const hdr = (msg.req && msg.req.headers && msg.req.headers.authorization) || '';
 if (!tok || hdr !== 'Bearer ' + tok) { msg.statusCode = 401; msg.payload = { ok: false, error: 'auth' }; return msg; }
 const b = msg.payload || {};

@@ -42,7 +42,7 @@ dialog input{width:54px;background:#0b0f14;color:var(--text);border:1px solid #3
 .err{background:#2a1214;border-left:3px solid var(--warn);color:#ffb3ad;padding:8px 10px;font-size:12.5px;margin:8px 0;border-radius:4px;display:none}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2a1f;border:1px solid #2ea043;color:#aff5b4;padding:8px 14px;border-radius:8px;font-size:13px;display:none}
 </style>
-<link rel="stylesheet" href="theme.css"><script src="theme.js"></script>
+<link rel="stylesheet" href="theme.css"><script src="site.js"></script><script src="theme.js"></script>
 </head>
 <body>
 <header><a href="index.html" id="back">← IAQ Controller</a><h1 id="title">Runtime</h1><span id="conn" class="demo">DEMO</span><a href="guide.html" style="margin-left:12px">Docs ›</a></header>
@@ -63,7 +63,7 @@ dialog input{width:54px;background:#0b0f14;color:var(--text);border:1px solid #3
 <script src="../uibuilder/uibuilder.iife.min.js" onerror="window.__noUib=true"></script>
 <script>
 'use strict';
-const ZONES=['Bath 1','Laundry','Bath 2','Bath 3','Bath 4','Shower'];
+const ZONES=((window.SITE||{}).zones||['Zone 1','Zone 2','Zone 3','Zone 4','Zone 5','Zone 6']).slice(0,6);   // site.js
 const $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
 const id=(new URLSearchParams(location.search).get('id')||'z1');
 const demo=location.search.includes('demo');
@@ -206,7 +206,7 @@ function fakeHistory(from,to){
   return Promise.resolve({from,to,series});
 }
 function demoState(){const now=Date.now(),D3=3*86400e3,mk=(on,a)=>({on,since:now-a,pending:null});
-  const s={inputs:{},relays:{},manual:{}};for(let i=1;i<=6;i++){s.inputs['z'+i]=mk(false,i*3600e3);s.relays['zrt'+i]=mk(false,i*3600e3)}
+  const s={inputs:{},relays:{},manual:{}};for(let i=1;i<=ZONES.length;i++){s.inputs['z'+i]=mk(false,i*3600e3);s.relays['zrt'+i]=mk(false,i*3600e3)}
   for(const k of['erv','vent','dehum','blower'])s.relays[k]=mk(false,D3);s.inputs.dehum=mk(false,D3);return s}
 function demoCmd(c){const now=Date.now();if(c.cmd==='manual'){state.manual[c.target]={until:now+c.minutes*60000};
     const rl={vent:'erv',comp:'dehum',blower:'blower'}[c.target]||('zrt'+c.target.slice(1));const o=state.relays[rl];if(o&&!o.on){o.on=true;o.since=now}}
