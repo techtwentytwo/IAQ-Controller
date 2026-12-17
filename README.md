@@ -7,13 +7,24 @@ and serves a live web UI to any phone, tablet or computer on the home network. N
 it keeps working with the internet down.
 
 **[Try the live demo](https://techtwentytwo.github.io/IAQ-Controller/)**: the real UI in your browser, running on
-simulated equipment. Click a zone, the ERV or the dehumidifier to start a call and watch the dampers and airflow respond.
+simulated equipment. It opens mid-cycle: a shower zone and the dehumidifier were started from the UI, and they
+finish on their own (the dehumidifier after 20 seconds, the zone after 45), or you can cancel them first. Click any
+zone, the ERV or the dehumidifier to start a call and watch the dampers and airflow respond. Settings → Ventilation
+shows the ASHRAE 62.2-2025 calculator filled in for a sample house, with the blower-door infiltration credit and the
+filtration credit.
 
 ![Overview: exhaust zones, ERV, dehumidifier and supply dampers, with live airflow](docs/img/overview-light.png)
 
 | Dark mode | Phone | Runtime trends | Filter life |
 |---|---|---|---|
 | ![Dark mode](docs/img/overview-dark.png) | ![Phone layout](docs/img/phone.png) | ![Runtime trends](docs/img/trends.png) | ![Filter life](docs/img/filters.png) |
+
+<img src="docs/img/panel.jpg" alt="The controller panel: Raspberry Pi with input and relay cards, terminal strips, 24 VAC transformer and interposing relays" width="420" align="right">
+
+**The panel.** A Raspberry Pi with stacked 16-input and 16-relay cards, DIN-rail terminal strips for every field
+wire, a 24 VAC transformer, and interposing relays for the supply damper actuators, in a structured-wiring
+enclosure. The wiring diagram is taped inside the door.
+<br clear="right">
 
 This runs a house every day: 6 exhaust zones, a Daikin VE70220 ERV and an Ultra-Aire SD12 dehumidifier. The rest
 of this document is the build guide: what it does, what to buy, how to wire it and how to set it up. Adapt it to

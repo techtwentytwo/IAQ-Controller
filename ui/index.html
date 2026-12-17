@@ -792,6 +792,9 @@ function fcCalc(A){
 }
 function openMin(){
   if(!state){toast('No data yet');return}
+  fillMin();mvChk();$('dMin').showModal();
+}
+function fillMin(){
   const m=(state.settings&&state.settings.minvent)||{};
   const set=(id,v)=>$(id).value=v==null?'':v;
   // filtration credit; first-time defaults from site.js filtrationDefaults (tons, CFM/ton)
@@ -804,7 +807,6 @@ function openMin(){
   $('mvUse').checked=!!m.useCalc;$('mvOvRad').checked=!m.useCalc;set('mvOv',m.override!=null?m.override:(state.minVentMin||15));
   const cur=state.minVentMin;
   $('mvNow').innerHTML=`Current minimum: <b>${cur==null?'—':cur+' min'}</b> of ERV runtime per 60 minutes${m.useCalc?' (ASHRAE 62.2-2025 calculated)':m.override!=null?' (override)':' (start-up default)'}.`;
-  mvChk(); $('dMin').showModal();
 }
 function mvChk(){
   const bd=$('mvBd').checked,use=$('mvUse').checked;
@@ -911,11 +913,19 @@ function simTick(s){
 }
 function startDemo(){
   state=initSim();offset=0;live=false;$('conn').className='demo';$('conn').textContent='DEMO (simulated)';
-  // opening scene: a shower zone and the humidistat have been calling for a few minutes, so air is already moving
-  {const t0=Date.now(), z='z'+(SHOWER[0]||NZ);for(const k of[z,'dehum'])Object.assign(state.inputs[k],{on:true,since:t0-200e3});
+  // opening scene (2026-12-17): started from the UI, not wired, so a visitor can cancel them. The shower zone has
+  // 45 s left of a 5-min manual call, the compressor 20 s left of a 10-min call (past its 5-min minimum run).
+  {const t0=Date.now(), z='z'+(SHOWER[0]||NZ);
+   state.manual[z]={until:t0+45e3,minutes:5};state.manual.comp={until:t0+20e3,minutes:10};
    simTick(state);state.lockoutUntil=t0-1;SIM.damperAt=0;simTick(state);simTick(state);
-   const back=o=>{if(o&&o.on&&t0-o.since<10e3)o.since=t0-200e3};
-   [state.inputs,state.relays,state.logic].forEach(g=>Object.values(g).forEach(back));state.mode.since=t0-200e3;SIM.compOnAt=t0-200e3}
+   const back=(o,ago)=>{if(o&&o.on&&t0-o.since<10e3)o.since=t0-ago};
+   ['dehum','dsa','mix'].forEach(k=>back(state.relays[k],580e3));back(state.logic.dehum,580e3);
+   [state.relays,state.logic].forEach(g=>Object.values(g).forEach(o=>back(o,255e3)));
+   state.mode.since=t0-255e3;SIM.compOnAt=t0-580e3}
+  // ASHRAE 62.2 calculator filled with a sample house (blower door and filtration credit on)
+  state.settings.minvent={useCalc:true,floor:2400,bedrooms:4,ervCfm:CFM.high,bd:{on:true,cfm50:1400,wsf:0.48,h:18,aext:1},
+    fc:{on:true,mode:'tons',tons:4,cfmPerTon:350,runtimePct:45,merv13:true,coverage:true}};
+  fillMin();mvChk();state.minVentMin=mvCalc().minutes;
   const p=$('sim');p.style.display='flex';p.innerHTML='<b>Simulate wired inputs:</b>';
   const keys=[...ZONES.map((n,i)=>['z'+(i+1),'Z'+(i+1)]),['all','All zones'],['dehum','Humidistat'],['dcv','DCV']];
   const ff=document.createElement('button');ff.textContent='Skip 5 min';ff.onclick=()=>{SIM.vp-=300};
