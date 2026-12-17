@@ -6,7 +6,7 @@
 //   - until a filter has one fully logged cycle: due = 60 days after install
 //   - each logged replacement (soil 1 light / 2 moderate / 3 heavy) gives the air volume that cycle would have
 //     taken to reach MODERATE soiling: cycle volume x 1.3 / 1.0 / 0.75. The target is the plain AVERAGE of
-//     all of those (f.cycles). The first cycle after logging started is not learned from (start date unknown).
+//     the last CYCLES_AVG (6, about a year) of those, so old seasons drop out (f.cycles keeps them all). The first cycle after logging started is not learned from (start date unknown).
 //   - once a day (first tick after local midnight, and right after a replace/check or a restart with no
 //     estimate for today) the due date is recalculated: days left = (target - volume so far) / average
 //     cubic feet per day over the preceding 7 complete days (F._daily, per filter, kept 14 days; fewer days
@@ -22,7 +22,7 @@ const SPECS = {
     ea: { name: 'Exhaust air', cabinet: 'Aprilaire 1410', media: 'Aprilaire 413', merv: 13, size: '16x25x4', where: 'Exhaust air upstream of the ERV (keeps the core clean)' },
     dh: { name: 'Dehum return', cabinet: 'Aprilaire 1210', media: 'Aprilaire 216', merv: 16, size: '20x25x4', where: 'Dehumidifier return plenum, house air only (ERV air is already filtered)' },
 };
-const SOIL = { 1: 1.3, 2: 1.0, 3: 0.75 };
+const SOIL = { 1: 1.3, 2: 1.0, 3: 0.75 }, CYCLES_AVG = 6;
 const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const now = Date.now();
@@ -64,7 +64,7 @@ function rate7(id, f) {
 }
 function recalc(id) {
     const f = F[id], r = rate7(id, f);
-    const target = avg(f.cycles || []);
+    const target = avg((f.cycles || []).slice(-CYCLES_AVG));
     f.target = target === null ? null : Math.round(target);
     f.calc = { day: dayKey(now), at: now, rate: r.rate ? Math.round(r.rate) : null, n: r.n,
                dueAt: f.target !== null && r.rate ? Math.round(now + (f.target - f.vol) / r.rate * DAY) : null };
@@ -84,7 +84,7 @@ if (msg.topic === 'iaq/cmd' || (msg.payload && msg.payload.cmd)) {
         let learned = null;
         if (f.known && f.vol > 0) {
             f.cycles = (f.cycles || []).concat(Math.round(f.vol * SOIL[c.soil]));   // moderate-soiling equivalent
-            learned = Math.round(avg(f.cycles));
+            learned = Math.round(avg(f.cycles.slice(-CYCLES_AVG)));
             if (days >= 1) f.lastRate = f.vol / days;
         }
         f.log.push({ t: now, type: 'replace', soil: c.soil, days: +days.toFixed(1), vol: Math.round(f.vol), learned });
@@ -126,7 +126,7 @@ for (const id in SPECS) {
         since: f.since, days: +days.toFixed(2), vol: Math.round(f.vol), cfm: cfm[id], remaining: +remaining.toFixed(1),
         dueAt: Math.round(now + remaining * DAY), basis, target: f.target, extDays: f.extDays, known: f.known,
         avgCfm: days > 0 ? Math.round(f.vol / (days * 1440)) : null, log: f.log.slice(-60),
-        rate7: f.calc.rate, rateDays: f.calc.n, calcAt: f.calc.at, cycles: (f.cycles || []).length,
+        rate7: f.calc.rate, rateDays: f.calc.n, calcAt: f.calc.at, cycles: Math.min(CYCLES_AVG, (f.cycles || []).length),
     });
 }
 if (now - (context.get('saved') || 0) > 5 * 60000) save();
