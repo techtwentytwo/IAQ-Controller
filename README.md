@@ -62,10 +62,11 @@ VE70220 ERV, an Ultra-Aire SD12 dehumidifier); adapt it to your equipment.
 | ERV, balanced | Exhaust and outdoor air | Daikin VE70220 (similar: Fantech ATMO150E) |
 | Whole-house dehumidifier with a fan-only input | Drying and mixing | Ultra-Aire SD12 (current: Ultra-Aire 205) |
 | Exhaust terminals with motorized damper | One per exhaust zone | American Aldes ZRT-2 |
-| Supply dampers, power open | ERV supply, mix, dehumidifier supply | Honeywell ARD8TZ / ARD10TZ, Aprilaire 6508 |
+| Supply damper actuators, 24 VAC 3-wire (floating / on-off) | ERV supply, mix, dehumidifier supply | Belimo LMB24-3-T |
+| Interposing relays, 24 VAC coil, with socket | One per supply damper, drives the actuator open or closed | Any SPDT/DPDT general-purpose relay with a 24 VAC coil |
 | Per-room calls | Humidistats, occupancy sensors or time switches | Honeywell H6062A HumidiPRO, Wattstopper TS-400-24 |
 | Filters | Outdoor air, exhaust air, dehumidifier return | MERV 13–16 cabinet filters |
-| 24 VAC transformer | Damper power | Sized for all dampers open at once |
+| 24 VAC transformer | Damper and relay power | Sized for all exhaust dampers open plus the supply actuators running |
 
 Optional: room temperature/humidity sensors (for the RH and dew point setpoints and mixing), for example
 thermostats with remote room sensors, pushed in by Home Assistant.
@@ -88,8 +89,17 @@ thermostats with remote room sensors, pushed in by Home Assistant.
 - This installation feeds each input from a 12 VDC loop: through the contact of an occupancy sensor, or through a
   small interposing relay for humidistats and 24 VAC timers, so only a clean 12 VDC signal reaches the card. Check
   the input card's manual for the input types it accepts.
-- Dampers are power-open, spring-close: the relay switches 24 VAC hot to the damper, so a dead controller closes
-  everything.
+- Exhaust dampers (ZRT-2) are power-open: the card's relay switches 24 VAC hot to the damper.
+- Supply dampers use 3-wire actuators through an interposing relay, because 2-wire power-open dampers draw power the
+  whole time they are held open and wore out. The card's relay output (the wire that used to hold the damper open)
+  now energizes the interposing relay's coil. The interposing relay sends 24 VAC to the actuator's "open" terminal
+  when energized and to its "close" terminal when not, so the actuator is always driven to one end and draws almost
+  nothing once there. A dead controller drives the supply dampers closed. If 24 VAC is lost, they stay where they are.
+  Wiring per relay (this build's socket numbering; check yours): coil 7 = 24 VAC common, coil 8 = card output;
+  common 5 = 24 VAC hot; normally open 3 → actuator 3 (open); normally closed 1 → actuator 2 (close);
+  actuator 1 = 24 VAC common. Set the actuator's rotation switch so terminal 3 opens the damper.
+- Actuator stroke time matters: the Belimo LMB24-3-T takes 95 s for 90° by default. Equipment start waits shorter
+  than the stroke start the fan against a partly open damper. Lengthen the waits or set a faster running time.
 - Equipment calls (ERV run, dehumidifier) are dry contacts on the equipment's own control terminals. Check each
   unit's manual for which terminals start it and at what speed. On the VE70220 a contact across G–R on the REMOTE
   or TIMER block is a ventilation call; low speed on call needs the unit in continuous mode and its power switched.
