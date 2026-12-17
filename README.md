@@ -2,7 +2,7 @@
 
 A Raspberry Pi controller for a whole-house ventilation and dehumidification system: an ERV that exhausts
 bathrooms and other wet rooms through zoned terminals, and a whole-house dehumidifier that shares the ERV's
-supply duct. It runs on Node-RED, works without the internet, and serves its own control page to any phone or
+supply duct. It runs on Node-RED, works without the internet, and serves its own web UI to any phone or
 computer on the home network.
 
 This guide is for someone who doesn't have one yet. It explains what the system does, what to buy, how to wire
@@ -21,15 +21,15 @@ VE70220 ERV, an Ultra-Aire SD12 dehumidifier); adapt it to your equipment.
 
 - **Exhaust zones.** Each bathroom, laundry or other wet room has an exhaust terminal with a motorized damper
   (American Aldes ZRT-2 recommended; its built-in CAR3 regulator lets a small, steady amount of air through
-  when the damper is closed). A call from that room (humidistat, occupancy sensor, timer or the page) opens its
+  when the damper is closed). A call from that room (humidistat, occupancy sensor, timer or the UI) opens its
   damper and runs the ERV. The damper stays open and the ERV keeps running for 5 minutes after the call ends.
-- **Ventilation.** The ERV also runs on a ventilation call (a demand-controlled ventilation input or the page),
+- **Ventilation.** The ERV also runs on a ventilation call (a demand-controlled ventilation input or the UI),
   and on an automatic timer that makes sure the house gets a minimum number of minutes per hour. Exhaust runtime
   counts toward that minimum, because a balanced ERV brings in as much outdoor air as it exhausts. The minimum
   can be set directly or calculated from ASHRAE 62.2-2025 (floor area and bedrooms, optional blower-door
   infiltration credit and filtration credit).
 - **Dehumidification.** The dehumidifier runs on a humidistat call, on house RH or dew point above a setpoint
-  (from room sensors, optional), or from the page. Its blower can run alone to mix air between rooms when the
+  (from room sensors, optional), or from the UI. Its blower can run alone to mix air between rooms when the
   dew point spread between rooms is high.
 - **Shared supply duct.** Three motorized dampers route the air:
 
@@ -50,7 +50,7 @@ VE70220 ERV, an Ultra-Aire SD12 dehumidifier); adapt it to your equipment.
   replacement and how dirty the old filter was, it learns the volume that filter takes to reach moderate soiling
   (the average of the last 6 logged changes). Once a day it recalculates the due date from the average airflow of the
   last 7 days.
-- **Page.** A live diagram of the ducts, dampers and equipment with animated airflow, runtime history and charts,
+- **UI.** A live diagram of the ducts, dampers and equipment with animated airflow, runtime history and charts,
   filter pages, an activity log (who changed what) and light/dark mode. It works on a wall-mounted tablet, a
   computer and a phone (a one-column layout you scroll).
 
@@ -143,7 +143,7 @@ with the pages, and reload. Node-RED picks it up within a minute.
 
 | Setting | What it is |
 |---|---|
-| `zones` | Zone names, in input/relay order. The count sets how many zones the page shows (up to 6). |
+| `zones` | Zone names, in input/relay order. The count sets how many zones the UI shows (up to 6). |
 | `showerZones` | Zone numbers with a bigger duct (they get a larger share of the ERV airflow in the diagram). |
 | `cfm` | ERV and dehumidifier airflow, and the zone weights (closed, open, open shower). Estimates for the diagram and filter life. |
 | `allZonesLabel` | What the input 9 "all zones" timer is called. |
@@ -157,18 +157,23 @@ The zone names in the Node-RED flows themselves (node labels) are cosmetic; rena
 
 ## First use
 
-- Open the page and check every zone, damper and unit against the real equipment: call each zone from its wall
+- Open the UI and check every zone, damper and unit against the real equipment: call each zone from its wall
   control and watch its damper and the ERV.
 - **Settings → Dehumidification:** turn on the RH and/or dew point calls and set the setpoints (needs room data).
 - **Settings → Ventilation:** set the minimum minutes per hour, or enter floor area and bedrooms to use ASHRAE 62.2.
 - **Settings → Display:** name each device you use so the Activity log shows who changed what.
 - **Filters:** log a replacement on each filter when you install fresh media, so its life starts counting.
 
-## Using the page
+## Try the demo
+
+https://techtwentytwo.github.io/IAQ-Controller/ runs the UI in your browser with simulated equipment (nothing
+connects to a real house). Add `?demo` to your own controller's address to get the same simulator.
+
+## Using the UI
 
 | You see | It means |
 |---|---|
-| Thin blue outline (pulses when the page loads) | Click it for an action |
+| Thin blue outline (pulses when the UI loads) | Click it for an action |
 | White button with **›** | Opens another page |
 | Dashed gray circle | Hover (or tap) for an explanation |
 | Blue lamp, solid blue wire | Calling |
