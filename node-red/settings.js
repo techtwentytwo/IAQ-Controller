@@ -2,6 +2,7 @@
 // Holds setpoints, the mixing toggle and manual demands in flow 'IAQ', persisted to FILE so a
 // Node-RED restart keeps them (manual demands store absolute end times).
 // Inputs: topic 'load' (inject once at start) or a command from the status page (uibuilder port 1):
+// Also from Home Assistant via the "IAQ API" node (msg.via 'ha', who 'Home Assistant'), 2026-12-17.
 //   {cmd:'manual', target:'z1'..'z6'|'exh'|'vent'|'comp'|'blower', minutes:1-1440}
 //   {cmd:'cancel', target}
 //   {cmd:'settings', rh:{on,sp,db}, dp:{on,sp,db}, mix:{on,start,stop,minRun,afterComp}}
@@ -31,10 +32,10 @@ function whoOf(m) {
     const c = m.payload || {}, u = m._uib || {};
     const name = typeof c.who === 'string' ? c.who.replace(/[^\w .'()&:-]/g, '').trim().slice(0, 40) : '';
     const ip = String(u.ip || '').replace(/^::ffff:/, '');
-    return { who: name || (ip ? 'Device ' + ip : 'Unknown device'), ip, via: m.via === 'guest' ? 'guest' : 'page' };
+    return { who: name || (ip ? 'Device ' + ip : 'Unknown device'), ip, via: m.via === 'guest' ? 'guest' : m.via === 'ha' ? 'ha' : 'page' };   // 'ha' = Home Assistant (IAQ API node, 2026-12-17)
 }
 
-const DEF = { settings: { rh: { on: false, sp: 55, db: 2 }, dp: { on: false, sp: 55, db: 1 },
+const DEF = { settings: { rh: { on: true, sp: 55, db: 2 }, dp: { on: false, sp: 55, db: 1 },
     mix: { on: false, start: 4, stop: 2, minRun: 10, afterComp: 15 } }, manual: {} };
 const TARGETS = ['z1', 'z2', 'z3', 'z4', 'z5', 'z6', 'exh', 'vent', 'comp', 'blower'];
 const LIM = { rh: { sp: [30, 70], db: [1, 10] }, dp: { sp: [35, 70], db: [0.5, 5] },
@@ -108,6 +109,14 @@ if (c.cmd === 'manual' && TARGETS.includes(c.target)) {
         const cur = IAQ.settings[g];
         if (typeof c[g].on === 'boolean') cur.on = c[g].on;
         for (const f in LIM[g]) if (typeof c[g][f] === 'number' && isFinite(c[g][f])) cur[f] = clamp(c[g][f], LIM[g][f]);
+    }
+    // RH and DP control may not both be off (2026-12-18). Applies to every source: UI, guest UI, Home Assistant.
+    // A request that would turn off the last one keeps the previous on/off state; if neither was on, RH turns on.
+    const S = IAQ.settings;
+    if (!S.rh.on && !S.dp.on) {
+        S.rh.on = before.rh.on; S.dp.on = before.dp.on;
+        if (!S.rh.on && !S.dp.on) S.rh.on = true;
+        node.warn('settings: RH and DP cannot both be off; kept RH ' + (S.rh.on ? 'on' : 'off') + ', DP ' + (S.dp.on ? 'on' : 'off'));
     }
     const m = IAQ.settings.mix;
     if (m.stop >= m.start) m.stop = Math.max(0, m.start - 0.5);

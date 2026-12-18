@@ -154,6 +154,43 @@ body `{"t": avg °F, "rh": avg %, "spread": dew point spread °F, "rooms": ["nam
 in `~/.node-red/iaq/sensor-token` on the Pi. Home Assistant can send this with a `rest_command` and an automation.
 Without it, the humidistat and manual calls still work; the RH and dew point setpoints and mixing don't.
 
+## Optional: Home Assistant integration
+
+`custom_components/iaq_controller/` adds the controller to Home Assistant as one device. Every 10 seconds it reads:
+- mode, house readings and filter life
+- equipment running, zone dampers and wired calls
+- Pi health (CPU temperature, storage, under-voltage)
+
+It also gives you:
+- **Switches** for a manual call on each zone, exhaust all, ventilate, dehumidify and blower only. A switch calls for
+  the "Call length" minutes; turning it off cancels.
+- **Switches and numbers** for the RH and dew point controls and their setpoints One of RH or dew point control must stay on; Home Assistant refuses to turn off the last one.
+- **Services** `iaq_controller.manual_call` and `iaq_controller.cancel_call` for automations.
+
+Home Assistant follows the same rules as the UI: a call only adds demand and always ends on the controller's clock,
+and a wired call can't be cancelled. If Home Assistant is down, the controller doesn't notice.
+
+1. Make the token file on the Pi if you don't have one yet (the same one the room sensor push uses):
+   `openssl rand -hex 24 > ~/.node-red/iaq/sensor-token`.
+2. Copy `custom_components/iaq_controller/` into Home Assistant's `/config/custom_components/` (or add this repository
+   in HACS as a custom integration repository), then restart Home Assistant.
+3. Settings → Devices & services → Add integration → IAQ Controller. Enter the Pi's address, port 1880 and the token.
+
+## Optional: monitoring
+
+`GET /iaqapi/metrics` on the Pi serves Prometheus metrics: every relay and input with how long it's been on, what the
+logic wants each relay to be, house readings and setpoints, filter days left, Pi temperature, power flags and a storage
+write test. No token; it only reads. Scrape it with `metrics_path: /iaqapi/metrics` and target `<pi-address>:1880`.
+Useful alerts:
+- the controller not answering
+- the control loop stalled (`iaq_snapshot_age_seconds > 60`)
+- a relay not following the logic (`iaq_relay_expected != iaq_relay_on` for 5 minutes)
+- storage failing (`iaq_storage_write_ok == 0`)
+- room data stale (`iaq_sensor_age_seconds > 900`)
+- humidity over setpoint for hours
+- a wired call stuck on for hours (`iaq_input_on_seconds`)
+- a filter due (`iaq_filter_days_left < 3`)
+
 ## Make it yours
 
 Everything specific to a house is in one file, `ui/site.js`. Edit it, copy it to the Pi's uibuilder `src` folder

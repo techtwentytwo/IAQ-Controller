@@ -741,6 +741,7 @@ function openSettings(){
 // hard errors block Save; soft warnings ask for confirmation (Save becomes "Save anyway")
 const setExtra=()=>{const x=[];
   if(num('mixStop')>=num('mixStart'))x.push([['mixStart','mixStop'],`Mixing stop (${num('mixStop')}°F) must be below start (${num('mixStart')}°F), or mixing would never stop.`]);
+  if(!$('rhOn').checked&&!$('dpOn').checked)x.push([['rhOn','dpOn'],'Keep RH or dew point control on. One of them must stay on (the controller refuses to turn both off).']);
   if(num('rhSp')-num('rhDb')<25)x.push([['rhSp','rhDb'],`RH setpoint minus deadband is ${num('rhSp')-num('rhDb')}%. It must stay at 25% or above.`]);
   return x};
 function setSoft(){const w=[],se=state&&state.sensors;

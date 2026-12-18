@@ -1,0 +1,41 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "IAQ Controller",
+        "description": "Address of the Raspberry Pi running the controller, and the API token (the contents of ~/.node-red/iaq/sensor-token on the Pi).",
+        "data": { "host": "Host", "port": "Port", "token": "API token" }
+      },
+      "reauth_confirm": {
+        "title": "IAQ Controller token",
+        "description": "The controller rejected the token. Enter the current one from ~/.node-red/iaq/sensor-token on the Pi.",
+        "data": { "token": "API token" }
+      }
+    },
+    "error": {
+      "cannot_connect": "Can't reach the controller. Check the address, that Node-RED is running, and that the IAQ API nodes are deployed.",
+      "invalid_auth": "The controller rejected the token."
+    },
+    "abort": {
+      "already_configured": "This controller is already set up.",
+      "reauth_successful": "Token updated."
+    }
+  },
+  "services": {
+    "manual_call": {
+      "name": "Manual call",
+      "description": "Start a manual call for a set time. It only adds demand; wired calls keep running.",
+      "fields": {
+        "target": { "name": "Target", "description": "z1-z6 (exhaust zones), exh (all zones), vent (ventilate), comp (dehumidify), blower (dehumidifier blower only)." },
+        "minutes": { "name": "Minutes", "description": "1-1440." }
+      }
+    },
+    "cancel_call": {
+      "name": "Cancel call",
+      "description": "Cancel a manual call (from Home Assistant or the controller UI). Wired calls can't be cancelled.",
+      "fields": {
+        "target": { "name": "Target", "description": "Same targets as Manual call." }
+      }
+    }
+  }
+}
